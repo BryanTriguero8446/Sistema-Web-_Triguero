@@ -38,6 +38,7 @@ Si la base se creó con una versión anterior (24 tablas), `05_migracion_vigueta
 
 ```bash
 psql -U postgres -d triguero_db -f database/05_migracion_viguetas.sql
+psql -U postgres -d triguero_db -f database/06_migracion_transporte.sql   # transporte en la cotizacion general
 ```
 
 ## Módulos implementados

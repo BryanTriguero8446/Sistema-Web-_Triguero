@@ -103,3 +103,5 @@ textarea:focus { outline: none; border-color: var(--acento); box-shadow: 0 0 0 3
 @media (max-width: 560px) {
   .rejilla-transporte, .rejilla-gastos { grid-template-columns: 1fr; }
 }
+
+.tramos--sin-margen { margin-bottom: 0; }

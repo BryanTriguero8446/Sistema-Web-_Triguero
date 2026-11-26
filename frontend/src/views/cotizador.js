@@ -7,6 +7,7 @@ import { notificar } from '../ui/notificacion.js';
 import { icono } from '../ui/iconos.js';
 import { bs, cantidad as fmtCant, escapar, fechaCorta } from '../ui/formato.js';
 import { navegacion } from './navegacionCotizador.js';
+import { abrirTransporte, pintarTramos, totalTransporte } from '../ui/transporte.js';
 
 const MEDIDAS = { M2: 'm²', ML: 'ml', UNIDAD: 'unidad' };
 const ESTADOS = {
@@ -51,6 +52,7 @@ function estadoInicial() {
   return {
     cliente: null,
     lineas: [],
+    transporte: [],
     validez: sumarDias(DIAS_VALIDEZ),
     guardando: false,
     guardada: null,
@@ -79,6 +81,7 @@ export function vistaCotizador(area, _modulo, _usuario) {
         </div>
       </header>
       <div id="cot-cuerpo"></div>
+      <div id="cot-capa"></div>
     </section>`;
 
   const tabs = area.querySelectorAll('[data-vista]');
@@ -129,6 +132,17 @@ function pintarNueva(cuerpo, mostrar) {
           <div id="buscar-producto"></div>
           <div id="lineas" class="lineas"></div>
         </section>
+
+        <section class="tarjeta aparece" style="--i:3">
+          <header class="tarjeta__cab">
+            <div>
+              <h2 class="tarjeta__titulo"><span class="paso">3</span>Transporte</h2>
+              <p class="tarjeta__sub">Opcional. Se suma al total de la cotización.</p>
+            </div>
+            <button type="button" class="boton boton--sm" id="btn-transporte">${icono('compras', 'ico ico--sm')} Agregar a cotización transporte</button>
+          </header>
+          <ul class="tramos tramos--sin-margen" id="tramos"></ul>
+        </section>
       </div>
 
       <aside class="cotizador__resumen">
@@ -137,6 +151,8 @@ function pintarNueva(cuerpo, mostrar) {
           <dl class="resumen__datos">
             <div><dt>Cliente</dt><dd id="res-cliente">Consulta de mostrador</dd></div>
             <div><dt>Productos</dt><dd id="res-items">0</dd></div>
+            <div><dt>Subtotal productos</dt><dd id="res-subtotal">${bs(0)}</dd></div>
+            <div class="es-gasto"><dt>Transporte</dt><dd id="res-transporte">${bs(0)}</dd></div>
           </dl>
           <label class="resumen__validez">Válida hasta
             <input type="date" id="validez" value="${st.validez}" min="${sumarDias(0)}" max="${sumarDias(DIAS_VALIDEZ_MAX)}" />
@@ -177,6 +193,17 @@ function pintarNueva(cuerpo, mostrar) {
     actualizarResumen(cuerpo);
   });
   cuerpo.querySelector('#btn-guardar').addEventListener('click', () => guardar(cuerpo, mostrar));
+  cuerpo.querySelector('#btn-transporte').addEventListener('click', () =>
+    abrirTransporte(document.querySelector('#cot-capa'), {
+      volverA: cuerpo.querySelector('#btn-transporte'),
+      alAgregar: (tramo) => {
+        st.transporte.push(tramo);
+        pintarTramosCot(cuerpo);
+        notificar('Transporte agregado a la cotización');
+      },
+    }),
+  );
+  pintarTramosCot(cuerpo);
 
   pintarLineas(cuerpo);
 }
@@ -285,7 +312,8 @@ function agregarLinea(cuerpo, p) {
   st.lineas.push({
     clave,
     producto: p,
-    tipoMedida: p.rendimiento && p.tipoMedida ? p.tipoMedida : 'UNIDAD',
+    // Por defecto se vende por unidad; m² o ml quedan como opción si el producto tiene rendimiento.
+    tipoMedida: 'UNIDAD',
     valor: '',
   });
   pintarLineas(cuerpo);
@@ -325,7 +353,7 @@ function pintarLineas(cuerpo) {
     .map((l) => {
       const p = l.producto;
       const opciones = ['UNIDAD'];
-      if (p.rendimiento && p.tipoMedida) opciones.unshift(p.tipoMedida);
+      if (p.rendimiento && p.tipoMedida) opciones.push(p.tipoMedida);
       return `
       <article class="linea aparece" data-clave="${l.clave}">
         <div class="linea__producto">
@@ -424,7 +452,19 @@ function totales() {
       validas++;
     }
   }
-  return { total: Math.round(total * 100) / 100, validas };
+  const subtotal = Math.round(total * 100) / 100;
+  const transporte = totalTransporte(st.transporte);
+  return { subtotal, transporte, total: Math.round((subtotal + transporte) * 100) / 100, validas };
+}
+
+function pintarTramosCot(cuerpo) {
+  const ul = cuerpo.querySelector('#tramos');
+  if (!ul) return;
+  pintarTramos(ul, st.transporte, (i) => {
+    st.transporte.splice(i, 1);
+    pintarTramosCot(cuerpo);
+  });
+  actualizarResumen(cuerpo);
 }
 
 function validar() {
@@ -437,10 +477,12 @@ function validar() {
 }
 
 function actualizarResumen(cuerpo) {
-  const { total } = totales();
+  const { total, subtotal, transporte } = totales();
   const elTotal = cuerpo.querySelector('#res-total');
   if (!elTotal) return;
   elTotal.textContent = bs(total);
+  cuerpo.querySelector('#res-subtotal').textContent = bs(subtotal);
+  cuerpo.querySelector('#res-transporte').textContent = bs(transporte);
   cuerpo.querySelector('#res-items').textContent = String(st.lineas.length);
   cuerpo.querySelector('#res-cliente').textContent = st.cliente ? st.cliente.nombre : 'Consulta de mostrador';
   const error = validar();
@@ -466,6 +508,7 @@ async function guardar(cuerpo, mostrar) {
         ? { idProducto: l.producto.id, tipoMedida: 'UNIDAD', cantidad: Math.round(v * 100) / 100 }
         : { idProducto: l.producto.id, tipoMedida: l.tipoMedida, medida: Math.round(v * 100) / 100 };
     }),
+    transporte: st.transporte,
   };
   try {
     const c = await api.post('/cotizaciones', solicitud);
@@ -719,6 +762,16 @@ async function abrirDetalle(cuerpo, mostrar, id) {
             )
             .join('')}
         </ul>
+        ${
+          Number(c.costoTransporte) > 0
+            ? `<dl class="resumen__datos">
+                <div><dt>Subtotal productos</dt><dd>${bs(c.subtotalProductos)}</dd></div>
+                ${c.transporte
+                  .map((t) => `<div class="es-gasto"><dt>Transporte${t.descripcion ? ` · ${escapar(t.descripcion)}` : ''}</dt><dd>${bs(t.monto)}</dd></div>`)
+                  .join('')}
+              </dl>`
+            : ''
+        }
         <div class="resumen__total"><span>Total</span><strong>${bs(c.total)}</strong></div>
         ${c.estado === 'VENCIDA' ? '<p class="aviso">Cotización vencida: para atender al cliente, recotice con los precios vigentes (RN-13).</p>' : ''}
       </div>
@@ -769,6 +822,7 @@ async function recotizar(c, mostrar, cerrar) {
     );
     st = estadoInicial();
     st.cliente = c.cliente;
+    st.transporte = (c.transporte || []).map((t) => ({ ...t }));
     c.lineas.forEach((l, i) => {
       const p = productos[i].find((x) => x.id === l.idProducto);
       if (!p) return;

@@ -12,6 +12,12 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.springframework.jdbc.core.JdbcTemplate;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import bo.com.triguero.sistema.dto.ViguetaDtos.TramoResultado;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -53,16 +59,18 @@ public class CotizacionService {
     private final UsuarioRepository usuarios;
     private final JdbcTemplate jdbc;
     private final BitacoraService bitacora;
+    private final ObjectMapper json;
 
     public CotizacionService(CotizacionRepository cotizaciones, ProductoRepository productos,
                              ClienteRepository clientes, UsuarioRepository usuarios, JdbcTemplate jdbc,
-                             BitacoraService bitacora) {
+                             BitacoraService bitacora, ObjectMapper json) {
         this.cotizaciones = cotizaciones;
         this.productos = productos;
         this.clientes = clientes;
         this.usuarios = usuarios;
         this.jdbc = jdbc;
         this.bitacora = bitacora;
+        this.json = json;
     }
 
     static LocalDate hoy() {
@@ -135,14 +143,24 @@ public class CotizacionService {
             total = total.add(d.getSubtotal());
             c.agregar(d);
         }
-        c.setTotal(total);
+        // Transporte opcional (monto manual o calculado por km): se suma al total.
+        Transporte.Resuelto tr = Transporte.resolver(s.transporte());
+        c.setCostoTransporte(tr.total());
+        if (!tr.tramos().isEmpty()) {
+            try {
+                c.setDetalleTransporte(json.writeValueAsString(tr.tramos()));
+            } catch (JsonProcessingException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+        c.setTotal(total.add(tr.total()));
 
         Long sec = jdbc.queryForObject("SELECT nextval('triguero.seq_nro_cotizacion')", Long.class);
         c.setNroCotizacion(String.format("COT-%d-%06d", hoy.getYear(), sec));
 
         c = cotizaciones.save(c);
         bitacora.registrar(autor.id(), "CREAR", "cotizacion", c.getId().longValue(),
-            Map.of("nro", c.getNroCotizacion(), "total", total));
+            Map.of("nro", c.getNroCotizacion(), "total", c.getTotal(), "transporte", tr.total()));
         return obtener(c.getId());
     }
 
@@ -153,14 +171,25 @@ public class CotizacionService {
         cotizaciones.marcarVencidas(hoy());
         Cotizacion c = cotizaciones.conDetalle(id).orElseThrow(() -> NegocioException.noEncontrado("Cotizacion"));
         List<LineaDetalle> lineas = new ArrayList<>();
+        BigDecimal subtotal = BigDecimal.ZERO;
         for (DetalleCotizacion d : c.getDetalles()) {
             Producto p = d.getProducto();
             lineas.add(new LineaDetalle(p.getId(), p.getCodigo(), p.getNombre(), p.getUnidad().getAbreviatura(),
                 d.getTipoMedida(), d.getMedidaSolicitada(), d.getCantidad(), d.getPrecioUnitario(), d.getSubtotal()));
+            subtotal = subtotal.add(d.getSubtotal());
+        }
+        List<TramoResultado> tramos = List.of();
+        if (c.getDetalleTransporte() != null) {
+            try {
+                tramos = json.readValue(c.getDetalleTransporte(), new TypeReference<List<TramoResultado>>() {
+                });
+            } catch (JsonProcessingException e) {
+                tramos = List.of();
+            }
         }
         return new CotizacionDetalle(c.getId(), c.getNroCotizacion(), c.getTipo(), c.getFecha(), c.getFechaValidez(),
             c.getEstado(), c.getTotal(), c.getCliente() == null ? null : ClienteResumen.de(c.getCliente()),
-            c.getUsuario().getNombreCompleto(), lineas);
+            c.getUsuario().getNombreCompleto(), lineas, subtotal, c.getCostoTransporte(), tramos);
     }
 
     @Transactional

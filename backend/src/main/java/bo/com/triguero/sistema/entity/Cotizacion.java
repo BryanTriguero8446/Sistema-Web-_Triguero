@@ -64,6 +64,19 @@ public class Cotizacion {
     public String getTipo() { return tipo; }
     public void setTipo(String tipo) { this.tipo = tipo; }
 
+    @Column(name = "costo_transporte", nullable = false, precision = 12, scale = 2)
+    private BigDecimal costoTransporte = BigDecimal.ZERO;
+
+    /** Tramos de transporte en JSON (modo, km, combustible, rendimiento, mantenimiento, monto). */
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name = "detalle_transporte", columnDefinition = "jsonb")
+    private String detalleTransporte;
+
+    public BigDecimal getCostoTransporte() { return costoTransporte; }
+    public void setCostoTransporte(BigDecimal costoTransporte) { this.costoTransporte = costoTransporte; }
+    public String getDetalleTransporte() { return detalleTransporte; }
+    public void setDetalleTransporte(String detalleTransporte) { this.detalleTransporte = detalleTransporte; }
+
     @OneToMany(mappedBy = "cotizacion", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id")
     private List<DetalleCotizacion> detalles = new ArrayList<>();

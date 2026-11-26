@@ -232,7 +232,10 @@ CREATE TABLE cotizacion (
     total           NUMERIC(14,2)   NOT NULL,
     estado          VARCHAR(15)     NOT NULL DEFAULT 'PENDIENTE',
     tipo            VARCHAR(10)     NOT NULL DEFAULT 'GENERAL',
+    costo_transporte    NUMERIC(12,2)   NOT NULL DEFAULT 0,
+    detalle_transporte  JSONB,
     CONSTRAINT ck_cot_tipo      CHECK (tipo IN ('GENERAL', 'VIGUETAS')),
+    CONSTRAINT ck_cot_transporte CHECK (costo_transporte >= 0),
     CONSTRAINT ck_cot_total     CHECK (total >= 0),
     CONSTRAINT ck_cot_validez   CHECK (fecha_validez >= fecha::date),
     CONSTRAINT ck_cot_estado    CHECK (estado IN ('PENDIENTE', 'ACEPTADA', 'RECHAZADA', 'VENCIDA', 'CONVERTIDA'))

@@ -135,6 +135,26 @@ public class CotizacionPdfService {
         }
         doc.add(tabla);
 
+        // Subtotal y transporte (si corresponde).
+        if (c.costoTransporte() != null && c.costoTransporte().signum() > 0) {
+            PdfPTable st = new PdfPTable(new float[] {3f, 1.2f});
+            st.setWidthPercentage(100);
+            st.setSpacingBefore(6);
+            String destino = c.transporte().stream().map(tramo -> tramo.descripcion()).filter(d -> d != null && !d.isBlank())
+                .reduce((a, b) -> a + ", " + b).map(d -> " (" + d + ")").orElse("");
+            for (String[] f : new String[][] {
+                {"Subtotal productos", bs(c.subtotalProductos())},
+                {"Transporte" + destino, bs(c.costoTransporte())}}) {
+                PdfPCell a = celda(new Phrase(f[0], F_NORMAL), Rectangle.NO_BORDER);
+                a.setHorizontalAlignment(Element.ALIGN_RIGHT);
+                st.addCell(a);
+                PdfPCell b = celda(new Phrase(f[1], F_NORMAL), Rectangle.NO_BORDER);
+                b.setHorizontalAlignment(Element.ALIGN_RIGHT);
+                st.addCell(b);
+            }
+            doc.add(st);
+        }
+
         // Total.
         PdfPTable tot = new PdfPTable(new float[] {3f, 1.2f});
         tot.setWidthPercentage(100);

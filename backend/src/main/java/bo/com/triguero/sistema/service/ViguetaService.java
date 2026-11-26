@@ -28,7 +28,6 @@ import bo.com.triguero.sistema.dto.ViguetaDtos.SerieActualizar;
 import bo.com.triguero.sistema.dto.ViguetaDtos.SerieDto;
 import bo.com.triguero.sistema.dto.ViguetaDtos.SerieNueva;
 import bo.com.triguero.sistema.dto.ViguetaDtos.TramoResultado;
-import bo.com.triguero.sistema.dto.ViguetaDtos.TramoTransporte;
 import bo.com.triguero.sistema.dto.ViguetaDtos.ViguetaCalculo;
 import bo.com.triguero.sistema.dto.ViguetaDtos.ViguetaDetalle;
 import bo.com.triguero.sistema.dto.ViguetaDtos.ViguetaSolicitud;
@@ -237,30 +236,9 @@ public class ViguetaService {
         }
 
         // Transporte (ida y vuelta) y gastos.
-        List<TramoResultado> tramos = new ArrayList<>();
-        BigDecimal transporte = BigDecimal.ZERO;
-        if (s.transporte() != null) {
-            for (TramoTransporte t : s.transporte()) {
-                BigDecimal monto;
-                if ("CALCULADO".equals(t.modo())) {
-                    try {
-                        monto = CalculadoraVigueta.transporte(t.km(), t.precioCombustible(), t.rendimientoKmLitro(),
-                            t.mantenimientoKm());
-                    } catch (IllegalArgumentException e) {
-                        throw NegocioException.invalido(e.getMessage());
-                    }
-                    tramos.add(new TramoResultado("CALCULADO", t.descripcion(), monto, t.km(), t.precioCombustible(),
-                        t.rendimientoKmLitro(), cero(t.mantenimientoKm())));
-                } else {
-                    if (t.monto() == null) {
-                        throw NegocioException.invalido("Indique el monto del transporte");
-                    }
-                    monto = CalculadoraVigueta.m2(t.monto());
-                    tramos.add(new TramoResultado("MANUAL", t.descripcion(), monto, null, null, null, null));
-                }
-                transporte = transporte.add(monto);
-            }
-        }
+        Transporte.Resuelto tr = Transporte.resolver(s.transporte());
+        List<TramoResultado> tramos = tr.tramos();
+        BigDecimal transporte = tr.total();
         BigDecimal costoOverol = ajuste(s.costoOverol(), CalculadoraVigueta.COSTO_OVEROL, admin);
         int overoles = s.cantidadOveroles() == null ? 0 : s.cantidadOveroles();
         BigDecimal grua = CalculadoraVigueta.m2(cero(s.costoGrua()));

@@ -6,6 +6,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import bo.com.triguero.sistema.dto.CatalogoDtos.ClienteResumen;
+import bo.com.triguero.sistema.dto.ViguetaDtos.TramoResultado;
+import bo.com.triguero.sistema.dto.ViguetaDtos.TramoTransporte;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
@@ -31,7 +33,9 @@ public final class CotizacionDtos {
     public record CotizacionSolicitud(
         Integer idCliente,
         LocalDate fechaValidez,
-        @NotEmpty @Size(max = 50) List<@Valid LineaSolicitud> lineas) {
+        @NotEmpty @Size(max = 50) List<@Valid LineaSolicitud> lineas,
+        /** Tramos de transporte (opcional): se suman al total de la cotizacion. */
+        @Size(max = 20) List<@Valid TramoTransporte> transporte) {
     }
 
     public record EstadoSolicitud(@NotNull @Pattern(regexp = "ACEPTADA|RECHAZADA") String estado) {
@@ -44,7 +48,8 @@ public final class CotizacionDtos {
 
     public record CotizacionDetalle(
         Integer id, String nroCotizacion, String tipo, LocalDateTime fecha, LocalDate fechaValidez, String estado,
-        BigDecimal total, ClienteResumen cliente, String vendedor, List<LineaDetalle> lineas) {
+        BigDecimal total, ClienteResumen cliente, String vendedor, List<LineaDetalle> lineas,
+        BigDecimal subtotalProductos, BigDecimal costoTransporte, List<TramoResultado> transporte) {
     }
 
     public record CotizacionFila(
