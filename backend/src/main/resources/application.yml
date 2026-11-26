@@ -1,0 +1,43 @@
+server:
+  port: ${SERVER_PORT:8080}
+  servlet:
+    context-path: /
+
+spring:
+  application:
+    name: sistema-triguero
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/triguero_db}
+    username: ${DB_USER:postgres}
+    password: ${DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: 10
+      schema: triguero
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate          # el esquema lo crea database/01_esquema.sql (Anexo D)
+    properties:
+      hibernate:
+        default_schema: triguero
+        jdbc:
+          time_zone: America/La_Paz
+  jackson:
+    time-zone: America/La_Paz
+    serialization:
+      write-dates-as-timestamps: false
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:cambiar-esta-clave-en-produccion-minimo-32-caracteres}
+    expiracion-minutos: ${JWT_EXPIRACION_MIN:480}
+  cors:
+    origenes-permitidos: ${CORS_ORIGINS:http://localhost:5173}
+  prediccion:
+    url: ${PREDICCION_URL:http://localhost:8000}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
