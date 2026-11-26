@@ -1,0 +1,37 @@
+-- =============================================================================
+--  Datos iniciales (catalogos base y usuario administrador)
+--  Ejecutar despues de 01_esquema.sql
+-- =============================================================================
+SET client_encoding = 'UTF8';
+SET search_path TO triguero, public;
+
+CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA public;
+
+INSERT INTO rol (nombre, descripcion) VALUES
+    ('ADMINISTRADOR', 'Acceso total: precios, tipo de cambio, ajustes, compras, reportes y proyecciones'),
+    ('VENDEDOR',      'Clientes, cotizaciones, ventas, cobros y consulta de stock'),
+    ('ALMACEN',       'Recepcion de compras, despachos, ajustes de inventario y Kardex');
+
+INSERT INTO categoria (nombre, descripcion) VALUES
+    ('Cemento',                 'Cemento portland en bolsa'),
+    ('Fierro de construccion',  'Barras de acero corrugado'),
+    ('Viguetas',                'Viguetas pretensadas'),
+    ('Estuco',                  'Estuco y yeso'),
+    ('Herramientas',            'Herramientas manuales y electricas'),
+    ('Plomeria',                'Tuberias y accesorios de plomeria'),
+    ('Cerraduras',              'Cerraduras y chapas');
+
+INSERT INTO unidad_medida (nombre, abreviatura) VALUES
+    ('Bolsa',      'bol'),
+    ('Barra',      'bar'),
+    ('Pieza',      'pza'),
+    ('Kilogramo',  'kg'),
+    ('Metro',      'm');
+
+-- Usuario administrador inicial.
+-- Contrasena temporal: Admin2026*  (cambiarla en el primer inicio de sesion).
+-- Hash BCrypt ($2a$, costo 10) compatible con BCryptPasswordEncoder de Spring Security.
+INSERT INTO usuario (id_rol, nombre_completo, username, password_hash)
+SELECT r.id_rol, 'Administrador del sistema', 'admin', public.crypt('Admin2026*', public.gen_salt('bf', 10))
+  FROM rol r
+ WHERE r.nombre = 'ADMINISTRADOR';
