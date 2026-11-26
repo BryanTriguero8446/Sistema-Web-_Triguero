@@ -1,7 +1,7 @@
 export function vistaPendiente(area, modulo) {
   area.innerHTML = `
-    <h2>${modulo.titulo}</h2>
-    <section class="tarjeta">
-      <p>Módulo en desarrollo.</p>
+    <section class="pendiente aparece">
+      <h1>${modulo.titulo}</h1>
+      <div class="tarjeta vacio"><p>Este módulo se implementa en los siguientes sprints.</p></div>
     </section>`;
 }

@@ -3,16 +3,27 @@
 
 const BASE = import.meta.env.VITE_API_BASE || '/api/v1';
 const CLAVE_TOKEN = 'triguero.token';
+const CLAVE_USUARIO = 'triguero.usuario';
+
+// En desarrollo, sin login todavía, se trabaja como administrador.
+const USUARIO_DEV = { nombre: 'Administrador', rol: 'ADMINISTRADOR' };
 
 export const sesion = {
   get token() {
     return sessionStorage.getItem(CLAVE_TOKEN);
   },
-  guardar(token) {
+  get usuario() {
+    const u = sessionStorage.getItem(CLAVE_USUARIO);
+    if (u) return JSON.parse(u);
+    return import.meta.env.DEV ? USUARIO_DEV : null;
+  },
+  guardar(token, usuario) {
     sessionStorage.setItem(CLAVE_TOKEN, token);
+    if (usuario) sessionStorage.setItem(CLAVE_USUARIO, JSON.stringify(usuario));
   },
   cerrar() {
     sessionStorage.removeItem(CLAVE_TOKEN);
+    sessionStorage.removeItem(CLAVE_USUARIO);
   },
 };
 

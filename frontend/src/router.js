@@ -1,43 +1,163 @@
-// Enrutador por hash para la aplicación de página única.
-import { sesion } from './api/http.js';
+// Enrutador por hash y estructura común: menú lateral por rol,
+// barra superior con el usuario y el tipo de cambio vigente.
+import { api, sesion } from './api/http.js';
+import { panelDemo } from './api/demo.js';
+import { icono } from './ui/iconos.js';
+import { tc, porcentaje, variacion, escapar } from './ui/formato.js';
 import { vistaLogin } from './views/login.js';
 import { vistaPanel } from './views/panel.js';
 import { vistaPendiente } from './views/pendiente.js';
 
-// Módulos del sistema (Tabla 14). Se implementan en los sprints siguientes.
-export const MODULOS = [
-  { ruta: '/panel', titulo: 'Panel principal', vista: vistaPanel },
-  { ruta: '/productos', titulo: 'Productos' },
-  { ruta: '/tipo-cambio', titulo: 'Tipo de cambio' },
-  { ruta: '/compras', titulo: 'Compras' },
-  { ruta: '/cotizador', titulo: 'Cotizador' },
-  { ruta: '/ventas', titulo: 'Punto de venta' },
-  { ruta: '/cuentas-cobrar', titulo: 'Cuentas por cobrar' },
-  { ruta: '/kardex', titulo: 'Kardex' },
-  { ruta: '/precios', titulo: 'Costos y precios' },
-  { ruta: '/proyecciones', titulo: 'Proyecciones' },
-  { ruta: '/reportes', titulo: 'Reportes' },
+const A = 'ADMINISTRADOR';
+const V = 'VENDEDOR';
+const AL = 'ALMACEN';
+const TODOS = [A, V, AL];
+
+const ROL_TEXTO = { ADMINISTRADOR: 'Administrador', VENDEDOR: 'Vendedor', ALMACEN: 'Almacén' };
+
+// Módulos y roles según la Tabla 46.
+export const GRUPOS = [
+  {
+    titulo: null,
+    modulos: [{ ruta: '/panel', titulo: 'Panel principal', icono: 'panel', roles: TODOS, vista: vistaPanel }],
+  },
+  {
+    titulo: 'Comercial',
+    modulos: [
+      { ruta: '/cotizador', titulo: 'Cotizador', icono: 'cotizador', roles: [A, V] },
+      { ruta: '/ventas', titulo: 'Punto de venta', icono: 'ventas', roles: [A, V] },
+      { ruta: '/cuentas-cobrar', titulo: 'Cuentas por cobrar', icono: 'cobrar', roles: [A, V] },
+    ],
+  },
+  {
+    titulo: 'Inventario',
+    modulos: [
+      { ruta: '/productos', titulo: 'Productos', icono: 'productos', roles: [A] },
+      { ruta: '/compras', titulo: 'Compras', icono: 'compras', roles: [A, AL] },
+      { ruta: '/kardex', titulo: 'Kardex', icono: 'kardex', roles: TODOS },
+    ],
+  },
+  {
+    titulo: 'Costos',
+    modulos: [
+      { ruta: '/tipo-cambio', titulo: 'Tipo de cambio', icono: 'cambio', roles: [A] },
+      { ruta: '/precios', titulo: 'Costos y precios', icono: 'precios', roles: [A] },
+    ],
+  },
+  {
+    titulo: 'Análisis',
+    modulos: [
+      { ruta: '/proyecciones', titulo: 'Proyecciones', icono: 'proyecciones', roles: [A] },
+      { ruta: '/reportes', titulo: 'Reportes', icono: 'reportes', roles: [A] },
+    ],
+  },
 ];
 
-function layout(contenedor, actual) {
+const permitidos = (rol) =>
+  GRUPOS.map((g) => ({ ...g, modulos: g.modulos.filter((m) => m.roles.includes(rol)) })).filter(
+    (g) => g.modulos.length,
+  );
+
+function iniciales(nombre) {
+  return String(nombre || '?')
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0])
+    .join('')
+    .toUpperCase();
+}
+
+function layout(contenedor, actual, usuario) {
+  const grupos = permitidos(usuario.rol);
   contenedor.innerHTML = `
-    <div class="layout">
-      <aside class="menu">
-        <h1 class="marca">Triguero</h1>
-        <nav>
-          ${MODULOS.map(
-            (m) => `<a href="#${m.ruta}" class="${m.ruta === actual ? 'activo' : ''}">${m.titulo}</a>`,
-          ).join('')}
+    <div class="app">
+      <aside class="lateral" id="lateral">
+        <div class="lateral__marca">
+          <span class="marca__sello" aria-hidden="true">T</span>
+          <span class="marca__texto">Triguero<small>Distribuidora</small></span>
+        </div>
+        <nav class="lateral__nav" aria-label="Módulos">
+          ${grupos
+            .map(
+              (g) => `
+            <div class="nav__grupo">
+              ${g.titulo ? `<p class="nav__titulo">${g.titulo}</p>` : ''}
+              ${g.modulos
+                .map(
+                  (m) => `
+                <a href="#${m.ruta}" class="nav__item${m.ruta === actual.ruta ? ' es-activo' : ''}"
+                   ${m.ruta === actual.ruta ? 'aria-current="page"' : ''}>
+                  ${icono(m.icono)}<span>${m.titulo}</span>
+                </a>`,
+                )
+                .join('')}
+            </div>`,
+            )
+            .join('')}
         </nav>
-        <button id="btn-salir" class="secundario">Cerrar sesión</button>
+        <button id="btn-salir" class="nav__item nav__salir" type="button">${icono('salir')}<span>Cerrar sesión</span></button>
       </aside>
-      <main id="contenido" class="contenido"></main>
+
+      <div class="principal">
+        <header class="superior">
+          <button class="superior__menu" id="btn-menu" type="button" aria-label="Abrir menú" aria-controls="lateral">
+            ${icono('menu')}
+          </button>
+          <p class="superior__ruta">${actual.titulo}</p>
+          <div class="superior__der">
+            <div class="chip-tc" id="chip-tc" title="Tipo de cambio oficial vigente">
+              <span class="chip-tc__etq">${icono('dolar', 'ico ico--sm')} Dólar oficial</span>
+              <span class="chip-tc__valor" id="tc-valor">—</span>
+              <span class="chip-tc__var" id="tc-var"></span>
+            </div>
+            <div class="usuario">
+              <span class="usuario__avatar" aria-hidden="true">${escapar(iniciales(usuario.nombre))}</span>
+              <span class="usuario__datos">
+                <strong>${escapar(usuario.nombre)}</strong>
+                <small>${ROL_TEXTO[usuario.rol] || usuario.rol}</small>
+              </span>
+            </div>
+          </div>
+        </header>
+        <main id="contenido" class="contenido" tabindex="-1"></main>
+      </div>
     </div>`;
+
   contenedor.querySelector('#btn-salir').addEventListener('click', () => {
     sesion.cerrar();
     window.location.hash = '#/login';
   });
+  contenedor.querySelector('#btn-menu').addEventListener('click', () => {
+    contenedor.querySelector('.app').classList.toggle('menu-abierto');
+  });
+
+  cargarTipoCambio(contenedor);
   return contenedor.querySelector('#contenido');
+}
+
+async function cargarTipoCambio(contenedor) {
+  let t = null;
+  try {
+    t = await api.get('/tipos-cambio/vigente');
+  } catch {
+    if (import.meta.env.DEV) t = panelDemo().tipoCambio;
+  }
+  mostrarTipoCambio(t, contenedor);
+}
+
+export function mostrarTipoCambio(t, raiz = document) {
+  const valor = raiz.querySelector('#tc-valor');
+  const vari = raiz.querySelector('#tc-var');
+  if (!valor) return;
+  if (!t) {
+    valor.textContent = 'Sin registro';
+    vari.textContent = '';
+    return;
+  }
+  valor.textContent = `Bs ${tc(t.valorVenta)}`;
+  const v = variacion(t.valorVenta, t.valorAnterior);
+  vari.textContent = v === null ? '' : porcentaje(v, 2);
+  vari.className = `chip-tc__var ${v > 0 ? 'es-sube' : v < 0 ? 'es-baja' : ''}`;
 }
 
 function resolver(contenedor) {
@@ -47,13 +167,15 @@ function resolver(contenedor) {
     vistaLogin(contenedor);
     return;
   }
-  if (!sesion.token && import.meta.env.PROD) {
+  const usuario = sesion.usuario;
+  if (!usuario || (!sesion.token && import.meta.env.PROD)) {
     window.location.hash = '#/login';
     return;
   }
-  const modulo = MODULOS.find((m) => m.ruta === ruta) || MODULOS[0];
-  const area = layout(contenedor, modulo.ruta);
-  (modulo.vista || vistaPendiente)(area, modulo);
+  const modulos = permitidos(usuario.rol).flatMap((g) => g.modulos);
+  const modulo = modulos.find((m) => m.ruta === ruta) || modulos[0];
+  const area = layout(contenedor, modulo, usuario);
+  (modulo.vista || vistaPendiente)(area, modulo, usuario);
 }
 
 export function iniciarRouter(contenedor) {

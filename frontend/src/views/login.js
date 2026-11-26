@@ -22,7 +22,7 @@ export function vistaLogin(contenedor) {
     const datos = Object.fromEntries(new FormData(form));
     try {
       const r = await api.post('/auth/login', datos);
-      sesion.guardar(r.token);
+      sesion.guardar(r.token, r.usuario);
       window.location.hash = '#/panel';
     } catch {
       // Mensaje genérico ante credenciales inválidas (Tabla 46).
