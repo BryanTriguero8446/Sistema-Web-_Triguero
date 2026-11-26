@@ -354,35 +354,45 @@ function pintarLineas(cuerpo) {
       const p = l.producto;
       const opciones = ['UNIDAD'];
       if (p.rendimiento && p.tipoMedida) opciones.push(p.tipoMedida);
+      const unidadTxt = l.tipoMedida === 'UNIDAD' ? escapar(p.unidad) : MEDIDAS[l.tipoMedida];
       return `
       <article class="linea aparece" data-clave="${l.clave}">
-        <div class="linea__producto">
-          <strong>${escapar(p.nombre)}</strong>
-          <small>${escapar(p.codigo)} · ${bs(p.precioVenta)} / ${escapar(p.unidad)}</small>
-        </div>
-        <div class="linea__entrada">
-          ${
-            opciones.length > 1
-              ? `<div class="mini-seg" role="radiogroup" aria-label="Tipo de medida">
-                  ${opciones
-                    .map(
-                      (o) =>
-                        `<button type="button" role="radio" data-medida="${o}" aria-checked="${o === l.tipoMedida}" class="${o === l.tipoMedida ? 'es-activo' : ''}">${o === 'UNIDAD' ? escapar(p.unidad) : MEDIDAS[o]}</button>`,
-                    )
-                    .join('')}
-                </div>`
-              : `<span class="mini-seg mini-seg--fijo">${escapar(p.unidad)}</span>`
-          }
-          <div class="campo-num">
-            <input class="linea__valor" type="text" inputmode="decimal" value="${escapar(l.valor)}"
-                   aria-label="${l.tipoMedida === 'UNIDAD' ? 'Cantidad' : 'Medida en ' + MEDIDAS[l.tipoMedida]} de ${escapar(p.nombre)}"
-                   placeholder="${l.tipoMedida === 'UNIDAD' ? 'Cantidad' : 'Medida'}" />
-            <span class="campo-num__sufijo">${l.tipoMedida === 'UNIDAD' ? escapar(p.unidad) : MEDIDAS[l.tipoMedida]}</span>
+        <header class="linea__cab">
+          <h3 class="linea__nombre">${escapar(p.nombre)}</h3>
+          <span class="linea__ref">${escapar(p.codigo)} · ${bs(p.precioVenta)} / ${escapar(p.unidad)}</span>
+          <button type="button" class="linea__quitar" aria-label="Quitar ${escapar(p.nombre)}" title="Quitar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+        </header>
+        <div class="linea__cuerpo">
+          <div class="linea__izq">
+            <div class="linea__entrada">
+              ${
+                opciones.length > 1
+                  ? `<div class="seg-medida" role="radiogroup" aria-label="Vender por">
+                      ${opciones
+                        .map(
+                          (o) =>
+                            `<button type="button" role="radio" data-medida="${o}" aria-checked="${o === l.tipoMedida}" class="${o === l.tipoMedida ? 'es-activo' : ''}">${o === 'UNIDAD' ? escapar(p.unidad) : MEDIDAS[o]}</button>`,
+                        )
+                        .join('')}
+                    </div>`
+                  : `<span class="seg-medida seg-medida--fijo"><span class="es-activo">${escapar(p.unidad)}</span></span>`
+              }
+              <label class="campo-cant">
+                <input class="linea__valor" type="text" inputmode="decimal" value="${escapar(l.valor)}" placeholder="0"
+                       aria-label="${l.tipoMedida === 'UNIDAD' ? 'Cantidad' : 'Medida en ' + MEDIDAS[l.tipoMedida]} de ${escapar(p.nombre)}" />
+                <span class="campo-cant__unidad">${unidadTxt}</span>
+              </label>
+            </div>
+            <div class="linea__calculo" aria-live="polite"></div>
+          </div>
+          <div class="linea__total">
+            <span class="linea__etq">Subtotal</span>
+            <strong class="linea__subtotal">—</strong>
+            <span class="linea__aviso"></span>
           </div>
         </div>
-        <div class="linea__calculo" aria-live="polite"></div>
-        <div class="linea__subtotal"></div>
-        <button type="button" class="icono-boton linea__quitar" aria-label="Quitar ${escapar(p.nombre)}">×</button>
       </article>`;
     })
     .join('');
@@ -418,26 +428,30 @@ function refrescarLinea(el, l) {
   const p = l.producto;
   const calc = el.querySelector('.linea__calculo');
   const sub = el.querySelector('.linea__subtotal');
+  const aviso = el.querySelector('.linea__aviso');
+  const porMedida = l.tipoMedida !== 'UNIDAD';
   el.classList.toggle('es-invalida', l.valor !== '' && !r.valido);
+  aviso.innerHTML = '';
 
   if (!r.valido) {
     calc.innerHTML =
       l.valor === ''
-        ? `<span class="suave">${l.tipoMedida === 'UNIDAD' ? 'Ingrese la cantidad' : `Rinde ${decimal(p.rendimiento)} ${escapar(p.unidad)} por ${MEDIDAS[l.tipoMedida]}`}</span>`
+        ? porMedida
+          ? `<span class="suave">Rinde ${decimal(p.rendimiento)} ${escapar(p.unidad)} por ${MEDIDAS[l.tipoMedida]}</span>`
+          : ''
         : '<span class="texto-error">Valor no válido</span>';
     sub.textContent = '—';
     return;
   }
-  const falta = r.cantidad > Number(p.stockActual);
-  const formula =
-    l.tipoMedida === 'UNIDAD'
-      ? ''
-      : `<span class="formula">${decimal(num(l.valor), 2)} ${MEDIDAS[l.tipoMedida]} × ${decimal(p.rendimiento)} = ${decimal(r.bruto, 3)}${r.bruto !== r.cantidad ? ' → ↑' : ''}</span>`;
-  calc.innerHTML = `
-    <span class="cantidad-final">${fmtCant(r.cantidad)} ${escapar(p.unidad)}</span>
-    ${formula}
-    ${falta ? `<span class="aviso-stock">${icono('alerta', 'ico ico--xs')} Stock actual: ${fmtCant(p.stockActual)}</span>` : ''}`;
+  // Por medida se muestra la cantidad resultante y la fórmula (RN-12).
+  calc.innerHTML = porMedida
+    ? `<span class="cantidad-final">= ${fmtCant(r.cantidad)} ${escapar(p.unidad)}</span>
+       <span class="formula">${decimal(num(l.valor), 2)} ${MEDIDAS[l.tipoMedida]} × ${decimal(p.rendimiento)} = ${decimal(r.bruto, 3)}${r.bruto !== r.cantidad ? ' → redondeado hacia arriba' : ''}</span>`
+    : '';
   sub.textContent = bs(r.subtotal);
+  if (r.cantidad > Number(p.stockActual)) {
+    aviso.innerHTML = `<span class="chip-stock">${icono('alerta', 'ico ico--sm')} Stock actual: ${fmtCant(p.stockActual)}</span>`;
+  }
 }
 
 /* ---------------- resumen y guardado ---------------- */

@@ -6,6 +6,7 @@ import '@fontsource/ibm-plex-mono/500.css';
 import './styles/main.css';
 import './styles/modulos.css';
 import './styles/viguetas.css';
+import './styles/linea.css';
 import { iniciarRouter } from './router.js';
 
 iniciarRouter(document.querySelector('#app'));
