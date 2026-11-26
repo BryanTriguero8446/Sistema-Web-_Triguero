@@ -29,28 +29,28 @@ import bo.com.triguero.sistema.dto.CotizacionDtos.LineaDetalle;
 @Service
 public class CotizacionPdfService {
 
-    private static final Color TINTA = new Color(0x1f, 0x23, 0x28);
-    private static final Color SUAVE = new Color(0x6b, 0x71, 0x78);
-    private static final Color ACENTO = new Color(0xb4, 0x53, 0x1f);
-    private static final Color LINEA = new Color(0xe6, 0xe2, 0xda);
-    private static final Color FONDO = new Color(0xf6, 0xf4, 0xf0);
+    static final Color TINTA = new Color(0x1f, 0x23, 0x28);
+    static final Color SUAVE = new Color(0x6b, 0x71, 0x78);
+    static final Color ACENTO = new Color(0xb4, 0x53, 0x1f);
+    static final Color LINEA = new Color(0xe6, 0xe2, 0xda);
+    static final Color FONDO = new Color(0xf6, 0xf4, 0xf0);
 
-    private static final Font F_MARCA = new Font(Font.HELVETICA, 16, Font.BOLD, TINTA);
-    private static final Font F_TITULO = new Font(Font.HELVETICA, 13, Font.BOLD, ACENTO);
-    private static final Font F_NORMAL = new Font(Font.HELVETICA, 9.5f, Font.NORMAL, TINTA);
-    private static final Font F_NEGRITA = new Font(Font.HELVETICA, 9.5f, Font.BOLD, TINTA);
-    private static final Font F_SUAVE = new Font(Font.HELVETICA, 8.5f, Font.NORMAL, SUAVE);
-    private static final Font F_CAB = new Font(Font.HELVETICA, 8, Font.BOLD, SUAVE);
-    private static final Font F_TOTAL = new Font(Font.HELVETICA, 12, Font.BOLD, TINTA);
+    static final Font F_MARCA = new Font(Font.HELVETICA, 16, Font.BOLD, TINTA);
+    static final Font F_TITULO = new Font(Font.HELVETICA, 13, Font.BOLD, ACENTO);
+    static final Font F_NORMAL = new Font(Font.HELVETICA, 9.5f, Font.NORMAL, TINTA);
+    static final Font F_NEGRITA = new Font(Font.HELVETICA, 9.5f, Font.BOLD, TINTA);
+    static final Font F_SUAVE = new Font(Font.HELVETICA, 8.5f, Font.NORMAL, SUAVE);
+    static final Font F_CAB = new Font(Font.HELVETICA, 8, Font.BOLD, SUAVE);
+    static final Font F_TOTAL = new Font(Font.HELVETICA, 12, Font.BOLD, TINTA);
 
-    private static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-    private static final DateTimeFormatter FECHA_HORA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+    static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    static final DateTimeFormatter FECHA_HORA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
-    private static String bs(BigDecimal v) {
+    static String bs(BigDecimal v) {
         return "Bs " + numero(v, "#,##0.00");
     }
 
-    private static String numero(BigDecimal v, String patron) {
+    static String numero(BigDecimal v, String patron) {
         DecimalFormatSymbols s = new DecimalFormatSymbols(new Locale("es", "BO"));
         s.setDecimalSeparator(',');
         s.setGroupingSeparator('.');
@@ -165,7 +165,7 @@ public class CotizacionPdfService {
         return out.toByteArray();
     }
 
-    private static Paragraph separador() {
+    static Paragraph separador() {
         Paragraph p = new Paragraph(" ");
         PdfPTable l = new PdfPTable(1);
         l.setWidthPercentage(100);
@@ -179,14 +179,14 @@ public class CotizacionPdfService {
         return p;
     }
 
-    private static PdfPCell celda(Phrase f, int borde) {
+    static PdfPCell celda(Phrase f, int borde) {
         PdfPCell c = f == null ? new PdfPCell() : new PdfPCell(f);
         c.setBorder(borde);
         c.setPadding(2);
         return c;
     }
 
-    private static PdfPCell par(String etiqueta, String valor) {
+    static PdfPCell par(String etiqueta, String valor) {
         PdfPCell c = new PdfPCell();
         c.setBorder(Rectangle.NO_BORDER);
         c.setPaddingBottom(5);
@@ -197,7 +197,7 @@ public class CotizacionPdfService {
         return c;
     }
 
-    private static PdfPCell fila(String texto, int alineacion, Font f) {
+    static PdfPCell fila(String texto, int alineacion, Font f) {
         PdfPCell c = texto == null ? new PdfPCell() : new PdfPCell(new Phrase(texto, f));
         c.setBorder(Rectangle.BOTTOM);
         c.setBorderColor(LINEA);

@@ -35,3 +35,6 @@ INSERT INTO usuario (id_rol, nombre_completo, username, password_hash)
 SELECT r.id_rol, 'Administrador del sistema', 'admin', public.crypt('Admin2026*', public.gen_salt('bf', 10))
   FROM rol r
  WHERE r.nombre = 'ADMINISTRADOR';
+
+-- Catalogo de viguetas, plastoformo y casetones.
+\ir catalogo_viguetas.sql

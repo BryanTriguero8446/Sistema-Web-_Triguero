@@ -23,6 +23,8 @@ import bo.com.triguero.sistema.dto.CotizacionDtos.Pagina;
 import bo.com.triguero.sistema.security.UsuarioActual;
 import bo.com.triguero.sistema.service.CotizacionPdfService;
 import bo.com.triguero.sistema.service.CotizacionService;
+import bo.com.triguero.sistema.service.ViguetaPdfService;
+import bo.com.triguero.sistema.service.ViguetaService;
 import jakarta.validation.Valid;
 
 @RestController
@@ -32,18 +34,24 @@ public class CotizacionController {
 
     private final CotizacionService servicio;
     private final CotizacionPdfService pdf;
+    private final ViguetaService viguetas;
+    private final ViguetaPdfService pdfViguetas;
 
-    public CotizacionController(CotizacionService servicio, CotizacionPdfService pdf) {
+    public CotizacionController(CotizacionService servicio, CotizacionPdfService pdf, ViguetaService viguetas,
+                                ViguetaPdfService pdfViguetas) {
         this.servicio = servicio;
         this.pdf = pdf;
+        this.viguetas = viguetas;
+        this.pdfViguetas = pdfViguetas;
     }
 
     @GetMapping
     public Pagina<CotizacionFila> listar(@RequestParam(required = false) String estado,
+                                         @RequestParam(required = false) String tipo,
                                          @RequestParam(required = false) String q,
                                          @RequestParam(defaultValue = "0") int pagina,
                                          @RequestParam(defaultValue = "20") int tamanio) {
-        return servicio.listar(estado, q, pagina, tamanio);
+        return servicio.listar(estado, tipo, q, pagina, tamanio);
     }
 
     @GetMapping("/{id}")
@@ -64,10 +72,13 @@ public class CotizacionController {
     @GetMapping("/{id}/pdf")
     public ResponseEntity<byte[]> descargarPdf(@PathVariable Integer id) {
         CotizacionDetalle c = servicio.obtener(id);
+        byte[] bytes = "VIGUETAS".equals(c.tipo())
+            ? pdfViguetas.generar(viguetas.obtener(id, UsuarioActual.obtener()))
+            : pdf.generar(c);
         return ResponseEntity.ok()
             .contentType(MediaType.APPLICATION_PDF)
             .header(HttpHeaders.CONTENT_DISPOSITION,
                 ContentDisposition.inline().filename(c.nroCotizacion() + ".pdf").build().toString())
-            .body(pdf.generar(c));
+            .body(bytes);
     }
 }

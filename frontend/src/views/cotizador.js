@@ -6,6 +6,7 @@ import { crearBuscador } from '../ui/buscador.js';
 import { notificar } from '../ui/notificacion.js';
 import { icono } from '../ui/iconos.js';
 import { bs, cantidad as fmtCant, escapar, fechaCorta } from '../ui/formato.js';
+import { navegacion } from './navegacionCotizador.js';
 
 const MEDIDAS = { M2: 'm²', ML: 'ml', UNIDAD: 'unidad' };
 const ESTADOS = {
@@ -57,7 +58,7 @@ function estadoInicial() {
 }
 
 let st = estadoInicial();
-let vistaActual = 'nueva';
+
 
 /* ---------------- vista principal ---------------- */
 
@@ -69,9 +70,12 @@ export function vistaCotizador(area, _modulo, _usuario) {
           <h1 class="modulo__titulo">Cotizador</h1>
           <p class="modulo__sub">Calcule cantidades por m², metro lineal o unidad y entregue la cotización en PDF.</p>
         </div>
-        <div class="segmentado" role="tablist" aria-label="Secciones del cotizador">
-          <button role="tab" type="button" data-vista="nueva">Nueva cotización</button>
-          <button role="tab" type="button" data-vista="historial">Historial</button>
+        <div class="modulo__acciones">
+          <a class="boton boton--sec" href="#/cotizador/viguetas">${icono('kardex', 'ico ico--sm')} Cotización de Viguetas</a>
+          <div class="segmentado" role="tablist" aria-label="Secciones del cotizador">
+            <button role="tab" type="button" data-vista="nueva">Nueva cotización</button>
+            <button role="tab" type="button" data-vista="historial">Historial</button>
+          </div>
         </div>
       </header>
       <div id="cot-cuerpo"></div>
@@ -79,7 +83,7 @@ export function vistaCotizador(area, _modulo, _usuario) {
 
   const tabs = area.querySelectorAll('[data-vista]');
   const mostrar = (v) => {
-    vistaActual = v;
+    navegacion.vista = v;
     tabs.forEach((t) => {
       const sel = t.dataset.vista === v;
       t.setAttribute('aria-selected', String(sel));
@@ -90,7 +94,7 @@ export function vistaCotizador(area, _modulo, _usuario) {
     else pintarHistorial(cuerpo, mostrar);
   };
   tabs.forEach((t) => t.addEventListener('click', () => mostrar(t.dataset.vista)));
-  mostrar(vistaActual);
+  mostrar(navegacion.vista);
 }
 
 /* ================================================================
@@ -518,7 +522,7 @@ async function bajarPdf(c) {
    HISTORIAL
    ================================================================ */
 
-const filtro = { estado: '', q: '', pagina: 0 };
+const filtro = { estado: '', tipo: '', q: '', pagina: 0 };
 const TAM = 15;
 
 function pintarHistorial(cuerpo, mostrar) {
@@ -527,6 +531,11 @@ function pintarHistorial(cuerpo, mostrar) {
       <div class="filtros">
         <input type="search" class="filtros__buscar" id="hist-q" placeholder="Buscar por número o cliente…"
                value="${escapar(filtro.q)}" aria-label="Buscar cotización" />
+        <select class="filtros__tipo" id="hist-tipo" aria-label="Filtrar por tipo">
+          <option value="">Todos los tipos</option>
+          <option value="GENERAL" ${filtro.tipo === 'GENERAL' ? 'selected' : ''}>Por medidas</option>
+          <option value="VIGUETAS" ${filtro.tipo === 'VIGUETAS' ? 'selected' : ''}>Viguetas</option>
+        </select>
         <div class="chips" role="group" aria-label="Filtrar por estado">
           ${[['', 'Todas'], ...Object.entries(ESTADOS)]
             .map(
@@ -540,6 +549,11 @@ function pintarHistorial(cuerpo, mostrar) {
     </section>
     <div id="hist-detalle"></div>`;
 
+  cuerpo.querySelector('#hist-tipo').addEventListener('change', (e) => {
+    filtro.tipo = e.target.value;
+    filtro.pagina = 0;
+    cargarHistorial(cuerpo, mostrar);
+  });
   let t;
   cuerpo.querySelector('#hist-q').addEventListener('input', (e) => {
     clearTimeout(t);
@@ -569,6 +583,7 @@ async function cargarHistorial(cuerpo, mostrar) {
   cont.innerHTML = '<div class="es-cargando" style="padding:1rem 0"><span class="hueso"></span><span class="hueso"></span><span class="hueso hueso--sm"></span></div>';
   const qs = new URLSearchParams({ pagina: filtro.pagina, tamanio: TAM });
   if (filtro.estado) qs.set('estado', filtro.estado);
+  if (filtro.tipo) qs.set('tipo', filtro.tipo);
   if (filtro.q.trim()) qs.set('q', filtro.q.trim());
   let r;
   try {
@@ -580,7 +595,7 @@ async function cargarHistorial(cuerpo, mostrar) {
   if (!r.contenido.length) {
     cont.innerHTML = `
       <div class="vacio">
-        <p>${filtro.estado || filtro.q ? 'No hay cotizaciones con esos filtros.' : 'Todavía no hay cotizaciones registradas.'}</p>
+        <p>${filtro.estado || filtro.q || filtro.tipo ? 'No hay cotizaciones con esos filtros.' : 'Todavía no hay cotizaciones registradas.'}</p>
         ${filtro.estado || filtro.q ? '' : '<button type="button" class="boton boton--sm" id="hist-nueva">Crear la primera</button>'}
       </div>`;
     cont.querySelector('#hist-nueva')?.addEventListener('click', () => mostrar('nueva'));
@@ -593,6 +608,7 @@ async function cargarHistorial(cuerpo, mostrar) {
         <thead>
           <tr>
             <th scope="col">N.º</th>
+            <th scope="col">Tipo</th>
             <th scope="col">Fecha</th>
             <th scope="col">Cliente</th>
             <th scope="col" class="num">Total</th>
@@ -607,6 +623,7 @@ async function cargarHistorial(cuerpo, mostrar) {
               (f) => `
             <tr data-id="${f.id}" tabindex="0" aria-label="Ver cotización ${f.nroCotizacion}">
               <th scope="row" class="mono">${escapar(f.nroCotizacion)}</th>
+              <td><span class="etiqueta ${f.tipo === 'VIGUETAS' ? 'etiqueta--fijo' : ''}">${f.tipo === 'VIGUETAS' ? 'Viguetas' : 'Por medidas'}</span></td>
               <td class="suave">${fechaHora(f.fecha)}</td>
               <td>${f.cliente ? escapar(f.cliente) : '<span class="suave">Mostrador</span>'}</td>
               <td class="num"><strong>${bs(f.total)}</strong></td>
@@ -649,7 +666,9 @@ async function cargarHistorial(cuerpo, mostrar) {
     }),
   );
   cont.querySelectorAll('tbody tr').forEach((tr) => {
-    const abrir = () => abrirDetalle(cuerpo, mostrar, tr.dataset.id);
+    const fila = r.contenido.find((x) => String(x.id) === tr.dataset.id);
+    const abrir = () =>
+      fila?.tipo === 'VIGUETAS' ? abrirDetalleVigueta(cuerpo, mostrar, tr.dataset.id) : abrirDetalle(cuerpo, mostrar, tr.dataset.id);
     tr.addEventListener('click', abrir);
     tr.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') abrir();
@@ -768,4 +787,135 @@ async function recotizar(c, mostrar, cerrar) {
   } catch (e) {
     notificar(e.message, 'error');
   }
+}
+
+/* ---------------- detalle de cotización de viguetas ---------------- */
+
+const TIPO_ITEM = { VIGUETA: 'Vigueta', PLASTOFORMO: 'Plastoformo', CASETON: 'Casetón' };
+
+async function abrirDetalleVigueta(cuerpo, mostrar, id) {
+  const zona = cuerpo.querySelector('#hist-detalle');
+  let c;
+  try {
+    c = await api.get(`/cotizaciones/viguetas/${id}`);
+  } catch (e) {
+    notificar(e.message, 'error');
+    return;
+  }
+  const k = c.calculo;
+  const admin = k.ganancia !== null && k.ganancia !== undefined;
+  const desc = (it) =>
+    it.tipo === 'VIGUETA'
+      ? `${fmtCant(it.cantidad)} × ${decimal(it.medida, 2)} m · ${escapar(it.serie)}`
+      : `${fmtCant(it.cantidad)} u · ${decimal(it.alto, 3)} × ${decimal(it.ancho, 3)} × ${decimal(it.largo, 3)} m`;
+  const gasto = (t, v) => (Number(v) > 0 ? `<div><dt>${t}</dt><dd>${bs(v)}</dd></div>` : '');
+
+  zona.innerHTML = `
+    <div class="cortina" data-cerrar></div>
+    <aside class="cajon" role="dialog" aria-modal="true" aria-labelledby="cajon-titulo">
+      <header class="cajon__cab">
+        <div>
+          <p class="suave mono">${escapar(c.nroCotizacion)} · Viguetas</p>
+          <h2 id="cajon-titulo">${c.cliente ? escapar(c.cliente.nombre) : 'Sin cliente'}</h2>
+          <p class="suave">${fechaHora(c.fecha)} · ${escapar(c.vendedor)}${c.empresaVigueta ? ` · ${escapar(c.empresaVigueta)}` : ''}</p>
+        </div>
+        <button type="button" class="icono-boton" data-cerrar aria-label="Cerrar">×</button>
+      </header>
+      <div class="cajon__cuerpo">
+        <div class="cajon__estado">
+          <span class="estado estado--${c.estado.toLowerCase()}">${ESTADOS[c.estado]}</span>
+          <span class="suave">Válida hasta el ${fechaCorta(c.fechaValidez)}</span>
+        </div>
+        <ul class="detalle-lineas">
+          ${k.items
+            .map(
+              (it) => `
+            <li>
+              <div><strong>${TIPO_ITEM[it.tipo]}</strong><small>${desc(it)}</small></div>
+              <div class="num">Lista ${bs(it.subtotalLista)} + ${bs(it.incremento)}</div>
+              <div class="num"><strong>${bs(it.subtotalFinal)}</strong></div>
+            </li>`,
+            )
+            .join('')}
+        </ul>
+        <dl class="resumen__datos">
+          <div><dt>Precio de lista</dt><dd>${bs(k.precioLista)}</dd></div>
+          ${gasto('Transporte', k.costoTransporte)}
+          ${gasto(`Overoles (${k.cantidadOveroles})`, k.costoOveroles)}
+          ${gasto('Grúa', k.costoGrua)}
+          ${gasto('Otros', k.otrosGastos)}
+        </dl>
+        <div class="resumen__total"><span>Precio final</span><strong>${bs(k.precioFinal)}</strong></div>
+        ${
+          admin
+            ? `<dl class="resumen__datos resumen__interno">
+                <div><dt>A cancelar a fábrica</dt><dd>${bs(k.precioFabrica)}</dd></div>
+                <div><dt>Adelanto sugerido</dt><dd>${bs(k.adelantoFabrica)}</dd></div>
+                <div class="es-ganancia"><dt>Ganancia estimada</dt><dd>${bs(k.ganancia)}</dd></div>
+              </dl>`
+            : ''
+        }
+        ${c.observacion ? `<p class="suave">Obs.: ${escapar(c.observacion)}</p>` : ''}
+      </div>
+      <footer class="cajon__pie">
+        <button type="button" class="boton boton--sec" id="det-pdf">${icono('reportes', 'ico ico--sm')} PDF</button>
+        <button type="button" class="boton boton--sec" id="det-recotizar">Recotizar</button>
+        ${
+          c.estado === 'PENDIENTE'
+            ? `<button type="button" class="boton boton--peligro-sec" id="det-rechazar">Rechazada</button>
+               <button type="button" class="boton" id="det-aceptar">Aceptada</button>`
+            : ''
+        }
+      </footer>
+    </aside>`;
+
+  const cerrar = () => {
+    zona.innerHTML = '';
+    document.removeEventListener('keydown', esc);
+  };
+  const esc = (e) => {
+    if (e.key === 'Escape') cerrar();
+  };
+  document.addEventListener('keydown', esc);
+  zona.querySelectorAll('[data-cerrar]').forEach((b) => b.addEventListener('click', cerrar));
+  zona.querySelector('.cajon [data-cerrar]').focus();
+  zona.querySelector('#det-pdf').addEventListener('click', () => bajarPdf(c));
+  const cambiar = async (estado) => {
+    try {
+      await api.patch(`/cotizaciones/${c.id}/estado`, { estado });
+      notificar(`${c.nroCotizacion} marcada como ${ESTADOS[estado].toLowerCase()}`);
+      cerrar();
+      cargarHistorial(cuerpo, mostrar);
+    } catch (e) {
+      notificar(e.message, 'error', 6000);
+    }
+  };
+  zona.querySelector('#det-aceptar')?.addEventListener('click', () => cambiar('ACEPTADA'));
+  zona.querySelector('#det-rechazar')?.addEventListener('click', () => cambiar('RECHAZADA'));
+  zona.querySelector('#det-recotizar').addEventListener('click', () => {
+    // Copia las medidas; los precios se toman del catálogo vigente.
+    const t = (v) => (v === null || v === undefined ? '' : String(v).replace('.', ','));
+    const bloques = (tipo) =>
+      k.items
+        .filter((i) => i.tipo === tipo)
+        .map((i) => ({ cantidad: t(i.cantidad), alto: t(i.alto), ancho: t(i.ancho), largo: t(i.largo) }));
+    navegacion.borradorVigueta = {
+      cliente: c.cliente,
+      idEmpresaVigueta: c.idEmpresaVigueta,
+      idEmpresaPlastoformo: c.idEmpresaPlastoformo,
+      viguetas: k.items
+        .filter((i) => i.tipo === 'VIGUETA')
+        .map((i) => ({ cantidad: t(i.cantidad), medida: t(i.medida), serie: i.serie, precioMetro: '' })),
+      plastoformos: bloques('PLASTOFORMO'),
+      casetones: bloques('CASETON'),
+      transporte: k.transporte.map((x) => ({ ...x })),
+      cantidadOveroles: k.cantidadOveroles ? t(k.cantidadOveroles) : '',
+      costoGrua: Number(k.costoGrua) ? t(k.costoGrua) : '',
+      otrosGastos: Number(k.otrosGastos) ? t(k.otrosGastos) : '',
+      observacion: c.observacion || '',
+    };
+    cerrar();
+    window.location.hash = '#/cotizador/viguetas';
+    notificar('Medidas copiadas con los precios vigentes', 'info');
+  });
 }

@@ -8,6 +8,7 @@ import { vistaLogin } from './views/login.js';
 import { vistaPanel } from './views/panel.js';
 import { vistaPendiente } from './views/pendiente.js';
 import { vistaCotizador } from './views/cotizador.js';
+import { vistaViguetas } from './views/viguetas.js';
 
 const A = 'ADMINISTRADOR';
 const V = 'VENDEDOR';
@@ -54,6 +55,11 @@ export const GRUPOS = [
   },
 ];
 
+// Vistas dedicadas dentro de un módulo (no aparecen en el menú).
+const SUBRUTAS = [
+  { ruta: '/cotizador/viguetas', padre: '/cotizador', titulo: 'Cotizador · Viguetas', roles: [A, V], vista: vistaViguetas },
+];
+
 const permitidos = (rol) =>
   GRUPOS.map((g) => ({ ...g, modulos: g.modulos.filter((m) => m.roles.includes(rol)) })).filter(
     (g) => g.modulos.length,
@@ -86,8 +92,8 @@ function layout(contenedor, actual, usuario) {
               ${g.modulos
                 .map(
                   (m) => `
-                <a href="#${m.ruta}" class="nav__item${m.ruta === actual.ruta ? ' es-activo' : ''}"
-                   ${m.ruta === actual.ruta ? 'aria-current="page"' : ''}>
+                <a href="#${m.ruta}" class="nav__item${m.ruta === (actual.padre || actual.ruta) ? ' es-activo' : ''}"
+                   ${m.ruta === (actual.padre || actual.ruta) ? 'aria-current="page"' : ''}>
                   ${icono(m.icono)}<span>${m.titulo}</span>
                 </a>`,
                 )
@@ -174,7 +180,8 @@ function resolver(contenedor) {
     return;
   }
   const modulos = permitidos(usuario.rol).flatMap((g) => g.modulos);
-  const modulo = modulos.find((m) => m.ruta === ruta) || modulos[0];
+  const sub = SUBRUTAS.find((r) => r.ruta === ruta && r.roles.includes(usuario.rol));
+  const modulo = sub || modulos.find((m) => m.ruta === ruta) || modulos[0];
   const area = layout(contenedor, modulo, usuario);
   (modulo.vista || vistaPendiente)(area, modulo, usuario);
 }

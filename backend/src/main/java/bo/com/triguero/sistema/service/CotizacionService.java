@@ -158,13 +158,13 @@ public class CotizacionService {
             lineas.add(new LineaDetalle(p.getId(), p.getCodigo(), p.getNombre(), p.getUnidad().getAbreviatura(),
                 d.getTipoMedida(), d.getMedidaSolicitada(), d.getCantidad(), d.getPrecioUnitario(), d.getSubtotal()));
         }
-        return new CotizacionDetalle(c.getId(), c.getNroCotizacion(), c.getFecha(), c.getFechaValidez(),
+        return new CotizacionDetalle(c.getId(), c.getNroCotizacion(), c.getTipo(), c.getFecha(), c.getFechaValidez(),
             c.getEstado(), c.getTotal(), c.getCliente() == null ? null : ClienteResumen.de(c.getCliente()),
             c.getUsuario().getNombreCompleto(), lineas);
     }
 
     @Transactional
-    public Pagina<CotizacionFila> listar(String estado, String q, int pagina, int tamanio) {
+    public Pagina<CotizacionFila> listar(String estado, String tipo, String q, int pagina, int tamanio) {
         cotizaciones.marcarVencidas(hoy());
         int tam = Math.min(Math.max(tamanio, 1), 100);
         int pag = Math.max(pagina, 0);
@@ -177,6 +177,13 @@ public class CotizacionService {
             }
             where.append(" AND c.estado = ?");
             args.add(estado);
+        }
+        if (tipo != null && !tipo.isBlank()) {
+            if (!Set.of("GENERAL", "VIGUETAS").contains(tipo)) {
+                throw NegocioException.invalido("Tipo no valido: " + tipo);
+            }
+            where.append(" AND c.tipo = ?");
+            args.add(tipo);
         }
         if (q != null && !q.isBlank()) {
             where.append(" AND (lower(c.nro_cotizacion) LIKE ? OR lower(coalesce(cl.nombre, '')) LIKE ?)");
@@ -198,11 +205,14 @@ public class CotizacionService {
         List<CotizacionFila> filas = jdbc.query("""
             SELECT c.id_cotizacion, c.nro_cotizacion, c.fecha, c.fecha_validez, c.estado, c.total,
                    cl.nombre, u.nombre_completo,
-                   (SELECT COUNT(*) FROM triguero.detalle_cotizacion d WHERE d.id_cotizacion = c.id_cotizacion)::int
+                   ((SELECT COUNT(*) FROM triguero.detalle_cotizacion d WHERE d.id_cotizacion = c.id_cotizacion)
+                    + (SELECT COUNT(*) FROM triguero.detalle_cotizacion_vigueta v
+                        WHERE v.id_cotizacion = c.id_cotizacion))::int,
+                   c.tipo
             """ + base + " ORDER BY c.fecha DESC, c.id_cotizacion DESC LIMIT ? OFFSET ?",
-            (rs, i) -> new CotizacionFila(rs.getInt(1), rs.getString(2), rs.getObject(3, LocalDateTime.class),
-                rs.getObject(4, LocalDate.class), rs.getString(5), rs.getBigDecimal(6), rs.getString(7),
-                rs.getString(8), rs.getInt(9)),
+            (rs, i) -> new CotizacionFila(rs.getInt(1), rs.getString(2), rs.getString(10),
+                rs.getObject(3, LocalDateTime.class), rs.getObject(4, LocalDate.class), rs.getString(5),
+                rs.getBigDecimal(6), rs.getString(7), rs.getString(8), rs.getInt(9)),
             argsPagina.toArray());
         return new Pagina<>(filas, total == null ? 0 : total, pag, tam);
     }

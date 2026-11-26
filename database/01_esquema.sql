@@ -5,8 +5,8 @@
 --
 --  Contenido:
 --    1. Esquema triguero
---    2. 24 tablas (seguridad, catalogo, terceros, cambio, compras, ventas,
---       inventario, cuentas, precios, prediccion y auditoria)
+--    2. 28 tablas (seguridad, catalogo, terceros, cambio, compras, ventas,
+--       inventario, cuentas, precios, prediccion, auditoria y viguetas)
 --    3. Indices de apoyo
 --    4. Funciones del Kardex: fn_registrar_entrada y fn_registrar_salida
 --    5. Vista v_ventas_semanales
@@ -231,6 +231,8 @@ CREATE TABLE cotizacion (
     fecha_validez   DATE            NOT NULL DEFAULT (CURRENT_DATE + 3),            -- RN-13
     total           NUMERIC(14,2)   NOT NULL,
     estado          VARCHAR(15)     NOT NULL DEFAULT 'PENDIENTE',
+    tipo            VARCHAR(10)     NOT NULL DEFAULT 'GENERAL',
+    CONSTRAINT ck_cot_tipo      CHECK (tipo IN ('GENERAL', 'VIGUETAS')),
     CONSTRAINT ck_cot_total     CHECK (total >= 0),
     CONSTRAINT ck_cot_validez   CHECK (fecha_validez >= fecha::date),
     CONSTRAINT ck_cot_estado    CHECK (estado IN ('PENDIENTE', 'ACEPTADA', 'RECHAZADA', 'VENCIDA', 'CONVERTIDA'))
@@ -485,6 +487,92 @@ CREATE TABLE bitacora (
 COMMENT ON TABLE bitacora IS 'Auditoria de operaciones sensibles.';
 
 -- =============================================================================
+-- 12. COTIZACION DE VIGUETAS Y PREFABRICADOS
+--     Viguetas por metro lineal segun serie; plastoformo y casetones por m3.
+--     El precio final al cliente = precio de lista + transporte + gastos,
+--     con el incremento prorrateado entre los items segun su participacion.
+-- =============================================================================
+
+-- 25. empresa_prefabricado
+CREATE TABLE empresa_prefabricado (
+    id_empresa              SERIAL          PRIMARY KEY,
+    nombre                  VARCHAR(40)     NOT NULL UNIQUE,
+    descuento_vigueta       NUMERIC(5,4)    NOT NULL DEFAULT 0,
+    precio_m3_plastoformo   NUMERIC(12,4)   NOT NULL DEFAULT 0,
+    descuento_plastoformo   NUMERIC(5,4)    NOT NULL DEFAULT 0,
+    activo                  BOOLEAN         NOT NULL DEFAULT TRUE,
+    CONSTRAINT ck_emp_desc_vig  CHECK (descuento_vigueta BETWEEN 0 AND 1),
+    CONSTRAINT ck_emp_desc_pla  CHECK (descuento_plastoformo BETWEEN 0 AND 1),
+    CONSTRAINT ck_emp_m3        CHECK (precio_m3_plastoformo >= 0)
+);
+COMMENT ON TABLE empresa_prefabricado IS 'Fabricas de viguetas y plastoformo con su descuento y precio por m3.';
+
+-- 26. serie_vigueta
+CREATE TABLE serie_vigueta (
+    id_serie        SERIAL          PRIMARY KEY,
+    id_empresa      INTEGER         NOT NULL REFERENCES empresa_prefabricado (id_empresa),
+    serie           VARCHAR(20)     NOT NULL,
+    precio_metro    NUMERIC(12,2)   NOT NULL,
+    aceros          SMALLINT,
+    activo          BOOLEAN         NOT NULL DEFAULT TRUE,
+    CONSTRAINT ux_serie_empresa UNIQUE (id_empresa, serie),
+    CONSTRAINT ck_serie_precio  CHECK (precio_metro > 0)
+);
+COMMENT ON TABLE serie_vigueta IS 'Precio de lista por metro lineal de cada serie de vigueta.';
+
+-- 27. cotizacion_vigueta
+CREATE TABLE cotizacion_vigueta (
+    id_cotizacion           INTEGER         PRIMARY KEY REFERENCES cotizacion (id_cotizacion) ON DELETE CASCADE,
+    id_empresa_vigueta      INTEGER         REFERENCES empresa_prefabricado (id_empresa),
+    id_empresa_plastoformo  INTEGER         REFERENCES empresa_prefabricado (id_empresa),
+    descuento_vigueta       NUMERIC(5,4)    NOT NULL DEFAULT 0,
+    descuento_plastoformo   NUMERIC(5,4)    NOT NULL DEFAULT 0,
+    precio_m3               NUMERIC(12,4)   NOT NULL DEFAULT 0,
+    precio_lista            NUMERIC(14,2)   NOT NULL,
+    precio_fabrica          NUMERIC(14,2)   NOT NULL,
+    adelanto_fabrica        NUMERIC(14,2)   NOT NULL DEFAULT 0,
+    costo_transporte        NUMERIC(12,2)   NOT NULL DEFAULT 0,
+    detalle_transporte      JSONB,
+    cantidad_overoles       SMALLINT        NOT NULL DEFAULT 0,
+    costo_overol            NUMERIC(10,2)   NOT NULL DEFAULT 55,
+    costo_grua              NUMERIC(12,2)   NOT NULL DEFAULT 0,
+    otros_gastos            NUMERIC(12,2)   NOT NULL DEFAULT 0,
+    ganancia_estimada       NUMERIC(14,2)   NOT NULL DEFAULT 0,
+    observacion             VARCHAR(300),
+    CONSTRAINT ck_cv_desc       CHECK (descuento_vigueta BETWEEN 0 AND 1 AND descuento_plastoformo BETWEEN 0 AND 1),
+    CONSTRAINT ck_cv_importes   CHECK (precio_lista >= 0 AND precio_fabrica >= 0 AND adelanto_fabrica >= 0
+                                       AND costo_transporte >= 0 AND costo_overol >= 0 AND costo_grua >= 0
+                                       AND otros_gastos >= 0 AND cantidad_overoles >= 0)
+);
+COMMENT ON TABLE cotizacion_vigueta IS 'Datos propios de una cotizacion de viguetas: descuentos, gastos y ganancia.';
+
+-- 28. detalle_cotizacion_vigueta
+CREATE TABLE detalle_cotizacion_vigueta (
+    id_detalle              SERIAL          PRIMARY KEY,
+    id_cotizacion           INTEGER         NOT NULL REFERENCES cotizacion_vigueta (id_cotizacion) ON DELETE CASCADE,
+    tipo_item               VARCHAR(12)     NOT NULL,
+    serie                   VARCHAR(20),
+    cantidad                NUMERIC(12,2)   NOT NULL,
+    medida                  NUMERIC(8,2),
+    alto                    NUMERIC(8,3),
+    ancho                   NUMERIC(8,3),
+    largo                   NUMERIC(8,3),
+    metros_lineales         NUMERIC(12,2),
+    precio_unitario         NUMERIC(12,4)   NOT NULL,
+    subtotal_lista          NUMERIC(14,2)   NOT NULL,
+    descuento               NUMERIC(5,4)    NOT NULL DEFAULT 0,
+    subtotal_fabrica        NUMERIC(14,2)   NOT NULL,
+    incremento              NUMERIC(14,2)   NOT NULL DEFAULT 0,
+    subtotal_final          NUMERIC(14,2)   NOT NULL,
+    precio_unitario_final   NUMERIC(12,4)   NOT NULL,
+    CONSTRAINT ck_dcv_tipo      CHECK (tipo_item IN ('VIGUETA', 'PLASTOFORMO', 'CASETON')),
+    CONSTRAINT ck_dcv_cantidad  CHECK (cantidad > 0),
+    CONSTRAINT ck_dcv_vigueta   CHECK (tipo_item <> 'VIGUETA' OR (serie IS NOT NULL AND medida > 0)),
+    CONSTRAINT ck_dcv_bloque    CHECK (tipo_item = 'VIGUETA' OR (alto > 0 AND ancho > 0 AND largo > 0))
+);
+COMMENT ON TABLE detalle_cotizacion_vigueta IS 'Items de la cotizacion de viguetas con el prorrateo del precio final.';
+
+-- =============================================================================
 -- INDICES DE APOYO (claves foraneas y consultas frecuentes)
 -- =============================================================================
 CREATE INDEX ix_usuario_rol             ON usuario (id_rol);
@@ -520,6 +608,9 @@ CREATE INDEX ix_proy_producto_periodo   ON proyeccion_venta (id_producto, period
 CREATE INDEX ix_proy_modelo             ON proyeccion_venta (id_modelo);
 CREATE INDEX ix_bitacora_fecha          ON bitacora (fecha_hora);
 CREATE INDEX ix_bitacora_entidad        ON bitacora (entidad, id_registro);
+CREATE INDEX ix_serie_empresa           ON serie_vigueta (id_empresa);
+CREATE INDEX ix_dcv_cotizacion          ON detalle_cotizacion_vigueta (id_cotizacion);
+CREATE INDEX ix_cot_tipo                ON cotizacion (tipo);
 
 -- =============================================================================
 -- FUNCIONES DEL KARDEX (costo promedio ponderado movil - RN-01, RN-08)

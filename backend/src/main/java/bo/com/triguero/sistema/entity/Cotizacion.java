@@ -57,6 +57,13 @@ public class Cotizacion {
     @Column(name = "estado", nullable = false, length = 15)
     private String estado = PENDIENTE;
 
+    /** GENERAL (cotizador por medidas) o VIGUETAS (formato de prefabricados). */
+    @Column(name = "tipo", nullable = false, length = 10)
+    private String tipo = "GENERAL";
+
+    public String getTipo() { return tipo; }
+    public void setTipo(String tipo) { this.tipo = tipo; }
+
     @OneToMany(mappedBy = "cotizacion", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id")
     private List<DetalleCotizacion> detalles = new ArrayList<>();

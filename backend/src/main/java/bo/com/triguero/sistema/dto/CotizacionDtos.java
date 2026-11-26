@@ -43,12 +43,12 @@ public final class CotizacionDtos {
     }
 
     public record CotizacionDetalle(
-        Integer id, String nroCotizacion, LocalDateTime fecha, LocalDate fechaValidez, String estado,
+        Integer id, String nroCotizacion, String tipo, LocalDateTime fecha, LocalDate fechaValidez, String estado,
         BigDecimal total, ClienteResumen cliente, String vendedor, List<LineaDetalle> lineas) {
     }
 
     public record CotizacionFila(
-        Integer id, String nroCotizacion, LocalDateTime fecha, LocalDate fechaValidez, String estado,
+        Integer id, String nroCotizacion, String tipo, LocalDateTime fecha, LocalDate fechaValidez, String estado,
         BigDecimal total, String cliente, String vendedor, int items) {
     }
 
