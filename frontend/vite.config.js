@@ -10,6 +10,9 @@ export default defineConfig(({ mode }) => {
         '/api': {
           target: env.VITE_BACKEND_URL || 'http://localhost:8080',
           changeOrigin: true,
+          // Para el navegador la API es del mismo origen; se quita Origin para que
+          // el CORS del backend no rechace el puerto que Vite haya tomado.
+          configure: (proxy) => proxy.on('proxyReq', (req) => req.removeHeader('origin')),
         },
       },
     },

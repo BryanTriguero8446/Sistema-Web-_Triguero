@@ -219,6 +219,9 @@ COMMENT ON TABLE detalle_compra IS 'Productos incluidos en cada compra.';
 -- =============================================================================
 
 -- 11. cotizacion
+-- Correlativo del numero de cotizacion (COT-aaaa-nnnnnn).
+CREATE SEQUENCE seq_nro_cotizacion;
+
 CREATE TABLE cotizacion (
     id_cotizacion   SERIAL          PRIMARY KEY,
     id_cliente      INTEGER         REFERENCES cliente (id_cliente),

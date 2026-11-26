@@ -42,7 +42,7 @@ export async function vistaPanel(area, _modulo, usuario) {
   try {
     datos = await api.get('/panel/resumen');
   } catch (e) {
-    if (!import.meta.env.DEV) {
+    if (!import.meta.env.DEV || !e.esDeConexion) {
       area.querySelector('#panel-cuerpo').innerHTML = estadoError();
       area.querySelector('#reintentar')?.addEventListener('click', () => vistaPanel(area, _modulo, usuario));
       return;
@@ -96,7 +96,7 @@ function pintar(area, d, demo, usuario) {
     area.querySelector('#panel-aviso').innerHTML = `
       <div class="aviso aparece" role="status">
         <strong>Datos de demostración.</strong>
-        El backend aún no está disponible o requiere inicio de sesión; los valores son ilustrativos.
+        El backend no está disponible; los valores son ilustrativos.
       </div>`;
   }
 
@@ -282,6 +282,8 @@ function dibujarGrafico(canvas, serie, verMargen) {
         },
         y: {
           beginAtZero: true,
+          // Sin ventas en la semana, el eje muestra una escala razonable en lugar de "Bs 1".
+          suggestedMax: serie.some((x) => Number(x.total) > 0) ? undefined : 1000,
           border: { display: false },
           grid: { color: css('--linea') },
           ticks: { color: css('--suave'), font: fuente, maxTicksLimit: 5, callback: (v) => bsCorto(v) },

@@ -4,60 +4,92 @@
 const BASE = import.meta.env.VITE_API_BASE || '/api/v1';
 const CLAVE_TOKEN = 'triguero.token';
 const CLAVE_USUARIO = 'triguero.usuario';
-
-// En desarrollo, sin login todavía, se trabaja como administrador.
-const USUARIO_DEV = { nombre: 'Administrador', rol: 'ADMINISTRADOR' };
+const CLAVE_EXPIRA = 'triguero.expira';
 
 export const sesion = {
   get token() {
+    const exp = Number(sessionStorage.getItem(CLAVE_EXPIRA) || 0);
+    if (exp && Date.now() > exp) {
+      this.cerrar();
+      return null;
+    }
     return sessionStorage.getItem(CLAVE_TOKEN);
   },
   get usuario() {
+    if (!this.token) return null;
     const u = sessionStorage.getItem(CLAVE_USUARIO);
-    if (u) return JSON.parse(u);
-    return import.meta.env.DEV ? USUARIO_DEV : null;
+    return u ? JSON.parse(u) : null;
   },
-  guardar(token, usuario) {
+  guardar(token, usuario, expira) {
     sessionStorage.setItem(CLAVE_TOKEN, token);
-    if (usuario) sessionStorage.setItem(CLAVE_USUARIO, JSON.stringify(usuario));
+    sessionStorage.setItem(CLAVE_USUARIO, JSON.stringify(usuario));
+    if (expira) sessionStorage.setItem(CLAVE_EXPIRA, String(new Date(expira).getTime()));
   },
   cerrar() {
     sessionStorage.removeItem(CLAVE_TOKEN);
     sessionStorage.removeItem(CLAVE_USUARIO);
+    sessionStorage.removeItem(CLAVE_EXPIRA);
   },
 };
 
 export class ApiError extends Error {
   constructor(status, detalle) {
-    super(detalle?.detail || `Error ${status}`);
+    super(detalle?.detail || (status ? `Error ${status}` : 'No se pudo conectar con el servidor'));
     this.status = status;
     this.detalle = detalle;
   }
+  /** Errores de red o del servidor (no de validación ni de permisos). */
+  get esDeConexion() {
+    return !this.status || this.status >= 500;
+  }
 }
 
-async function solicitud(metodo, ruta, cuerpo) {
-  const headers = { Accept: 'application/json' };
+async function solicitud(metodo, ruta, cuerpo, { comoBlob = false } = {}) {
+  const headers = { Accept: comoBlob ? 'application/pdf' : 'application/json' };
   if (cuerpo !== undefined) headers['Content-Type'] = 'application/json';
-  if (sesion.token) headers.Authorization = `Bearer ${sesion.token}`;
+  const token = sesion.token;
+  if (token) headers.Authorization = `Bearer ${token}`;
 
-  const resp = await fetch(`${BASE}${ruta}`, {
-    method: metodo,
-    headers,
-    body: cuerpo !== undefined ? JSON.stringify(cuerpo) : undefined,
-  });
+  let resp;
+  try {
+    resp = await fetch(`${BASE}${ruta}`, {
+      method: metodo,
+      headers,
+      body: cuerpo !== undefined ? JSON.stringify(cuerpo) : undefined,
+    });
+  } catch {
+    throw new ApiError(0, null);
+  }
 
-  if (resp.status === 401) {
+  if (resp.status === 401 && !ruta.startsWith('/auth/')) {
     sesion.cerrar();
     window.location.hash = '#/login';
   }
-  const datos = resp.status === 204 ? null : await resp.json().catch(() => null);
-  if (!resp.ok) throw new ApiError(resp.status, datos);
-  return datos;
+  if (!resp.ok) {
+    const det = await resp.json().catch(() => null);
+    throw new ApiError(resp.status, det);
+  }
+  if (comoBlob) return resp.blob();
+  return resp.status === 204 ? null : resp.json().catch(() => null);
 }
 
 export const api = {
   get: (ruta) => solicitud('GET', ruta),
-  post: (ruta, cuerpo) => solicitud('POST', ruta, cuerpo),
-  put: (ruta, cuerpo) => solicitud('PUT', ruta, cuerpo),
-  patch: (ruta, cuerpo) => solicitud('PATCH', ruta, cuerpo),
+  post: (ruta, cuerpo) => solicitud('POST', ruta, cuerpo ?? {}),
+  put: (ruta, cuerpo) => solicitud('PUT', ruta, cuerpo ?? {}),
+  patch: (ruta, cuerpo) => solicitud('PATCH', ruta, cuerpo ?? {}),
+  blob: (ruta) => solicitud('GET', ruta, undefined, { comoBlob: true }),
 };
+
+/** Descarga un archivo protegido (p. ej. PDF) con el token de la sesión. */
+export async function descargar(ruta, nombre) {
+  const blob = await api.blob(ruta);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nombre;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}

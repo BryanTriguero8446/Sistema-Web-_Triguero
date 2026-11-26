@@ -28,6 +28,21 @@ psql -U postgres -d triguero_db -f database/03_pruebas_kardex.sql   # pruebas, n
 
 `02_datos_iniciales.sql` carga roles, categorías, unidades y el usuario `admin` con una contraseña temporal que debe cambiarse en el primer ingreso.
 
+Para desarrollo, `04_datos_demo.sql` carga datos **ilustrativos** (productos con rendimiento, stock inicial por Kardex, clientes, tipo de cambio y los usuarios de prueba `vendedor` y `almacen`; las contraseñas temporales están en el propio script). No debe ejecutarse en producción.
+
+```bash
+psql -U postgres -d triguero_db -f database/04_datos_demo.sql
+```
+
+## Módulos implementados
+
+| Módulo | Backend | Frontend |
+|---|---|---|
+| Autenticación (JWT, BCrypt, roles) | `POST /api/v1/auth/login` | Inicio de sesión |
+| Panel principal | `GET /api/v1/panel/resumen` | Indicadores, ventas 7 días, alertas de stock, demanda proyectada |
+| Cotizaciones (CU09, RN-12, RN-13) | `GET/POST /api/v1/cotizaciones`, `GET /{id}`, `PATCH /{id}/estado`, `GET /{id}/pdf` | Cotizador por m², ml o unidad; historial; PDF |
+| Catálogo (consulta) | `GET /api/v1/productos`, `GET/POST /api/v1/clientes`, `GET /api/v1/tipos-cambio/vigente` | Buscadores del cotizador |
+
 ## Ejecución en desarrollo
 
 **Backend** (puerto 8080)

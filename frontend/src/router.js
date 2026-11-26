@@ -7,6 +7,7 @@ import { tc, porcentaje, variacion, escapar } from './ui/formato.js';
 import { vistaLogin } from './views/login.js';
 import { vistaPanel } from './views/panel.js';
 import { vistaPendiente } from './views/pendiente.js';
+import { vistaCotizador } from './views/cotizador.js';
 
 const A = 'ADMINISTRADOR';
 const V = 'VENDEDOR';
@@ -24,7 +25,7 @@ export const GRUPOS = [
   {
     titulo: 'Comercial',
     modulos: [
-      { ruta: '/cotizador', titulo: 'Cotizador', icono: 'cotizador', roles: [A, V] },
+      { ruta: '/cotizador', titulo: 'Cotizador', icono: 'cotizador', roles: [A, V], vista: vistaCotizador },
       { ruta: '/ventas', titulo: 'Punto de venta', icono: 'ventas', roles: [A, V] },
       { ruta: '/cuentas-cobrar', titulo: 'Cuentas por cobrar', icono: 'cobrar', roles: [A, V] },
     ],
@@ -139,8 +140,8 @@ async function cargarTipoCambio(contenedor) {
   let t = null;
   try {
     t = await api.get('/tipos-cambio/vigente');
-  } catch {
-    if (import.meta.env.DEV) t = panelDemo().tipoCambio;
+  } catch (e) {
+    if (import.meta.env.DEV && e.esDeConexion) t = panelDemo().tipoCambio;
   }
   mostrarTipoCambio(t, contenedor);
 }
@@ -168,7 +169,7 @@ function resolver(contenedor) {
     return;
   }
   const usuario = sesion.usuario;
-  if (!usuario || (!sesion.token && import.meta.env.PROD)) {
+  if (!usuario) {
     window.location.hash = '#/login';
     return;
   }
