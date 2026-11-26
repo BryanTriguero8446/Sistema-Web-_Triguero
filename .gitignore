@@ -1,0 +1,26 @@
+# Entorno y secretos
+.env
+*.env.local
+
+# Java / Maven
+backend/target/
+*.class
+*.log
+
+# Node / Vite
+frontend/node_modules/
+frontend/dist/
+
+# Python
+prediccion/.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+prediccion/modelos/*.joblib
+
+# IDE y sistema
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
