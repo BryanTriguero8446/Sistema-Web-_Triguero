@@ -40,6 +40,8 @@ Si la base se creó con una versión anterior (24 tablas), `05_migracion_vigueta
 psql -U postgres -d triguero_db -f database/05_migracion_viguetas.sql
 psql -U postgres -d triguero_db -f database/06_migracion_transporte.sql   # transporte en la cotizacion general
 psql -U postgres -d triguero_db -f database/07_migracion_pedidos_roles.sql   # rol ASESOR, transporte externo, pedidos y pagos
+psql -U postgres -d triguero_db -f database/08_migracion_sobopret.sql        # series SOBOPRET y complementos
+psql -U postgres -d triguero_db -f database/09_migracion_despachos.sql       # despachos de pedidos validados
 ```
 
 ## Roles (RBAC)
@@ -57,6 +59,9 @@ psql -U postgres -d triguero_db -f database/07_migracion_pedidos_roles.sql   # r
 - Transporte **interno** por km (`km × 2 × (combustible ÷ km por litro + mantenimiento)`) o monto, y **externo** por tarifa fija de destino (mínimo Bs 800).
 - PDF de viguetas sin metros lineales ni precio por metro: total por línea y **cantidad total de aceros** (cantidad × aceros de la serie).
 - Pedidos: se solicitan desde una cotización vigente con cliente; los adelantos y pagos actualizan el saldo en la misma transacción.
+- **Cliente frecuente:** al validarse su 5.º pedido (más de 4 compras), un cliente eventual pasa a **fijo** automáticamente (queda en la bitácora). El crédito solo se habilita a clientes fijos, con plazo de 0 a 3 días (RN-10) y límite de crédito.
+- **Despachos:** solo de pedidos validados, uno activo por pedido. Estados `PROGRAMADO → EN_RUTA → ENTREGADO` (o `CANCELADO`, que devuelve el pedido a la lista por programar). Un despacho programado con fecha pasada se marca como atrasado.
+- **Tipo de cambio:** un valor oficial por día. Se lee del portal del BCB (botón o tarea automática a las 08:30, 12:30 y 16:30, hora de Bolivia); si la lectura falla o ya existe un valor manual, se conserva el registro manual.
 
 ## Módulos implementados
 
@@ -68,6 +73,11 @@ psql -U postgres -d triguero_db -f database/07_migracion_pedidos_roles.sql   # r
 | Cotización de viguetas | `POST /api/v1/cotizaciones/viguetas` (y `/calcular`), `GET /cotizaciones/viguetas/{id}`, `GET/PUT /api/v1/viguetas/...` (precios: solo administrador) | Viguetas, plastoformo y casetones; transporte por km o manual; prorrateo del precio final; editor de precios |
 | Pedidos, adelantos y pagos | `GET/POST /api/v1/pedidos`, `PATCH /{id}/validar`, `PATCH /{id}/anular`, `POST /{id}/pagos` | Pedidos y cobros (vendedor: Mis pedidos) |
 | Usuarios, precios y tarifas | `GET/POST/PATCH /api/v1/usuarios`, `GET /api/v1/precios/sugeridos`, `POST /api/v1/precios/aprobar`, `GET/POST/PUT /api/v1/tarifas-transporte` | Usuarios y roles; Costos y precios |
+| Tipo de cambio | `GET/POST /api/v1/tipos-cambio`, `POST /api/v1/tipos-cambio/bcb` | Historial con variación, gráfico y registro (administrador; el asesor consulta) |
+| Clientes y proveedores | `GET /api/v1/clientes/gestion`, `GET/PUT /api/v1/clientes/{id}`, `POST /api/v1/clientes/registro`, `GET/POST/PUT /api/v1/proveedores` | Pestañas de clientes (crédito, compras, saldo, frecuente) y proveedores |
+| Productos | `GET /api/v1/productos/gestion`, `POST /api/v1/productos`, `PUT /api/v1/productos/{id}`, `GET /api/v1/categorias`, `GET /api/v1/unidades` | Catálogo con margen, precio sugerido, stock mínimo, rendimiento e inventario inicial |
+| Kardex | `GET /api/v1/productos/{id}/kardex?desde&hasta` | Movimientos por rango con saldo inicial y final valorados (CPP); exportación CSV |
+| Despachos | `GET/POST /api/v1/despachos`, `GET /despachos/por-despachar`, `PUT /{id}`, `PATCH /{id}/estado` | Programación, salida a ruta y entrega; el panel muestra despachos pendientes y deudas |
 | Catálogo (consulta) | `GET /api/v1/productos`, `GET/POST /api/v1/clientes`, `GET /api/v1/tipos-cambio/vigente` | Buscadores del cotizador |
 
 ## Ejecución en desarrollo

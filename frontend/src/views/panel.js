@@ -110,7 +110,27 @@ function pintar(area, d, demo, usuario) {
         ${kpi({ etiqueta: 'Mis pedidos por validar', valor: cantidad(c.pedidosPorValidar), contar: c.pedidosPorValidar, formato: 'n', nota: '<a class="kpi__nota kpi__enlace kpi__enlace--neutro" href="#/pedidos">Ver mis pedidos</a>', i: 2 })}
         ${kpiStock(d)}
       </div>
-      <div class="rejilla rejilla--una">
+      <div class="rejilla rejilla--par">
+        ${tarjetaAlertas(d)}
+        ${tarjetaDeudas(d.deudas, true)}
+      </div>
+      ${tarjetaDemanda(d)}`;
+    area.querySelectorAll('[data-contar]').forEach(contar);
+    return;
+  }
+
+  // Almacén: entregas y stock, sin ventas ni cartera.
+  if (!d.ventasHoy && d.despachos) {
+    const x = d.despachos;
+    area.querySelector('#panel-cuerpo').innerHTML = `
+      <div class="kpis">
+        ${kpi({ etiqueta: 'Despachos programados', valor: cantidad(x.programados), contar: x.programados, formato: 'n', tono: x.atrasados ? 'kpi--peligro' : '', nota: x.atrasados ? `<a class="kpi__nota kpi__enlace" href="#/despachos">${x.atrasados} con fecha vencida ${icono('flecha', 'ico ico--xs')}</a>` : '<span class="kpi__nota">Sin entregas atrasadas</span>', i: 0 })}
+        ${kpi({ etiqueta: 'En ruta', valor: cantidad(x.enRuta), contar: x.enRuta, formato: 'n', nota: '<span class="kpi__nota">Entregas en camino</span>', i: 1 })}
+        ${kpi({ etiqueta: 'Pedidos por programar', valor: cantidad(x.porProgramar), contar: x.porProgramar, formato: 'n', tono: x.porProgramar ? 'kpi--alerta' : '', nota: '<a class="kpi__nota kpi__enlace kpi__enlace--neutro" href="#/despachos">Validados sin despacho</a>', i: 2 })}
+        ${kpiStock(d)}
+      </div>
+      <div class="rejilla rejilla--par">
+        ${tarjetaDespachos(x)}
         ${tarjetaAlertas(d)}
       </div>
       ${tarjetaDemanda(d)}`;
@@ -129,6 +149,10 @@ function pintar(area, d, demo, usuario) {
     <div class="rejilla">
       ${tarjetaVentas(d, verMargen)}
       ${tarjetaAlertas(d)}
+    </div>
+    <div class="rejilla rejilla--par">
+      ${d.despachos ? tarjetaDespachos(d.despachos) : ''}
+      ${tarjetaDeudas(d.deudas, false)}
     </div>
     ${tarjetaDemanda(d)}`;
 
@@ -346,6 +370,78 @@ function tarjetaAlertas(d) {
           <p class="tarjeta__sub">Stock actual frente al mínimo definido</p>
         </div>
         ${items.length ? `<span class="insignia insignia--alerta">${icono('alerta', 'ico ico--xs')} ${items.length}</span>` : ''}
+      </header>
+      ${cuerpo}
+    </article>`;
+}
+
+/* ---------- despachos pendientes ---------- */
+
+const ESTADO_DESPACHO = { PROGRAMADO: 'Programado', EN_RUTA: 'En ruta' };
+
+function tarjetaDespachos(x) {
+  const pendientes = x.programados + x.enRuta;
+  const cuerpo = x.proximos.length
+    ? `<ul class="lista-panel">
+        ${x.proximos
+          .map(
+            (e) => `
+          <li class="lista-panel__item ${e.atrasado ? 'es-atrasado' : ''}">
+            <div>
+              <strong>${escapar(e.cliente)}</strong>
+              <small class="suave bloque">${escapar(e.nroPedido)} · ${escapar(e.destino)}</small>
+            </div>
+            <div class="lista-panel__der">
+              <span class="estado ${e.estado === 'EN_RUTA' ? 'estado--ruta' : e.atrasado ? 'estado--falta' : 'estado--pendiente'}">${e.atrasado && e.estado === 'PROGRAMADO' ? 'Atrasado' : ESTADO_DESPACHO[e.estado]}</span>
+              <small class="suave bloque">${fechaCorta(e.fechaProgramada)}</small>
+            </div>
+          </li>`,
+          )
+          .join('')}
+      </ul>`
+    : vacio(x.porProgramar ? 'No hay entregas programadas, pero hay pedidos validados esperando despacho.' : 'No hay entregas pendientes.');
+  return `
+    <article class="tarjeta aparece" style="--i:7">
+      <header class="tarjeta__cab">
+        <div>
+          <h2 class="tarjeta__titulo">Despachos pendientes</h2>
+          <p class="tarjeta__sub">${pendientes} por entregar${x.atrasados ? ` · <strong class="texto-peligro">${x.atrasados} atrasados</strong>` : ''}${x.porProgramar ? ` · ${x.porProgramar} pedidos sin programar` : ''}</p>
+        </div>
+        <a class="enlace" href="#/despachos">Ver despachos ${icono('flecha', 'ico ico--xs')}</a>
+      </header>
+      ${cuerpo}
+    </article>`;
+}
+
+/* ---------- deudas de clientes ---------- */
+
+function tarjetaDeudas(deudas, propias) {
+  if (!deudas) return '';
+  const total = deudas.reduce((a, x) => a + Number(x.saldo), 0);
+  const cuerpo = deudas.length
+    ? `<ul class="lista-panel">
+        ${deudas
+          .map(
+            (x) => `
+          <li class="lista-panel__item">
+            <div>
+              <strong>${escapar(x.cliente)}</strong>
+              <small class="suave bloque">${x.pedidos} ${x.pedidos === 1 ? 'pedido' : 'pedidos'} · desde ${fechaCorta(x.desde)}${x.telefono ? ` · ${escapar(x.telefono)}` : ''}</small>
+            </div>
+            <strong class="lista-panel__monto">${bs(x.saldo)}</strong>
+          </li>`,
+          )
+          .join('')}
+      </ul>`
+    : vacio(propias ? 'Sus clientes no tienen saldos pendientes.' : 'Ningún cliente tiene saldo pendiente en pedidos.');
+  return `
+    <article class="tarjeta aparece" style="--i:8">
+      <header class="tarjeta__cab">
+        <div>
+          <h2 class="tarjeta__titulo">${propias ? 'Saldos de mis clientes' : 'Deudas de clientes'}</h2>
+          <p class="tarjeta__sub">Saldo pendiente en pedidos · mayores ${deudas.length} <strong>${bs(total)}</strong></p>
+        </div>
+        <a class="enlace" href="#/pedidos">Ver pedidos ${icono('flecha', 'ico ico--xs')}</a>
       </header>
       ${cuerpo}
     </article>`;

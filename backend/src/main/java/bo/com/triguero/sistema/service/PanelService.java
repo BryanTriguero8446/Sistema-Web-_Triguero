@@ -17,6 +17,9 @@ import bo.com.triguero.sistema.dto.PanelResumen.TipoCambioVigente;
 import bo.com.triguero.sistema.dto.PanelResumen.VentaDiaria;
 import bo.com.triguero.sistema.dto.PanelResumen.VentasDia;
 import bo.com.triguero.sistema.dto.PanelResumen.Comercial;
+import bo.com.triguero.sistema.dto.PanelResumen.Deuda;
+import bo.com.triguero.sistema.dto.PanelResumen.DespachoPendiente;
+import bo.com.triguero.sistema.dto.PanelResumen.Despachos;
 import bo.com.triguero.sistema.security.Roles;
 import bo.com.triguero.sistema.security.UsuarioAutenticado;
 
@@ -37,7 +40,12 @@ public class PanelService {
         // El vendedor no accede al historial de ventas ni a la cartera de la empresa.
         if (Roles.esVendedor(u)) {
             return new PanelResumen(hoy, null, null, null, tipoCambioVigente(), List.of(), alertasStock(),
-                demandaProyectada(hoy), comercial(hoy, u.id()));
+                demandaProyectada(hoy), comercial(hoy, u.id()), null, deudas(u.id()));
+        }
+        // Almacen: entregas y stock, sin ventas ni cartera.
+        if (Roles.ALMACEN.equals(u.rol())) {
+            return new PanelResumen(hoy, null, null, null, tipoCambioVigente(), List.of(), alertasStock(),
+                demandaProyectada(hoy), null, despachos(hoy), null);
         }
         return new PanelResumen(
             hoy,
@@ -48,7 +56,50 @@ public class PanelService {
             ventasUltimos7Dias(hoy),
             alertasStock(),
             demandaProyectada(hoy),
-            comercial(hoy, null));
+            comercial(hoy, null),
+            despachos(hoy),
+            deudas(null));
+    }
+
+    private Despachos despachos(LocalDate hoy) {
+        List<DespachoPendiente> proximos = jdbc.query("""
+                SELECT d.id_despacho, p.nro_pedido, cl.nombre, d.fecha_programada, d.destino, d.estado,
+                       d.fecha_programada < ?
+                  FROM triguero.despacho d
+                  JOIN triguero.pedido p ON p.id_pedido = d.id_pedido
+                  JOIN triguero.cliente cl ON cl.id_cliente = p.id_cliente
+                 WHERE d.estado IN ('PROGRAMADO', 'EN_RUTA')
+                 ORDER BY d.fecha_programada, d.id_despacho
+                 LIMIT 6
+                """,
+            (rs, i) -> new DespachoPendiente(rs.getInt(1), rs.getString(2), rs.getString(3),
+                rs.getObject(4, LocalDate.class), rs.getString(5), rs.getString(6), rs.getBoolean(7)),
+            Date.valueOf(hoy));
+        return jdbc.queryForObject("""
+                SELECT COUNT(*) FILTER (WHERE estado = 'PROGRAMADO')::int,
+                       COUNT(*) FILTER (WHERE estado = 'EN_RUTA')::int,
+                       COUNT(*) FILTER (WHERE fecha_programada < ?)::int,
+                       (SELECT COUNT(*) FROM triguero.pedido p WHERE p.estado = 'VALIDADO'
+                           AND NOT EXISTS (SELECT 1 FROM triguero.despacho x WHERE x.id_pedido = p.id_pedido
+                                              AND x.estado IN ('PROGRAMADO', 'EN_RUTA', 'ENTREGADO')))::int
+                  FROM triguero.despacho
+                 WHERE estado IN ('PROGRAMADO', 'EN_RUTA')
+                """,
+            (rs, i) -> new Despachos(rs.getInt(1), rs.getInt(2), rs.getInt(3), rs.getInt(4), proximos),
+            Date.valueOf(hoy));
+    }
+
+    /** Clientes con saldo en pedidos no anulados; idUsuario != null limita a los pedidos del vendedor. */
+    private List<Deuda> deudas(Integer idUsuario) {
+        // idUsuario es un entero del token: no hay riesgo de inyeccion.
+        String filtro = idUsuario == null ? "" : " AND p.id_usuario = " + idUsuario.intValue();
+        return jdbc.query("SELECT cl.id_cliente, cl.nombre, cl.telefono, COUNT(*)::int, SUM(p.saldo),"
+                + " MIN(p.fecha_solicitud)::date"
+                + " FROM triguero.pedido p JOIN triguero.cliente cl ON cl.id_cliente = p.id_cliente"
+                + " WHERE p.estado <> 'ANULADO' AND p.saldo > 0" + filtro
+                + " GROUP BY cl.id_cliente, cl.nombre, cl.telefono ORDER BY SUM(p.saldo) DESC LIMIT 6",
+            (rs, i) -> new Deuda(rs.getInt(1), rs.getString(2), rs.getString(3), rs.getInt(4), rs.getBigDecimal(5),
+                rs.getObject(6, LocalDate.class)));
     }
 
     /** Resumen de cotizaciones y pedidos; idUsuario != null limita a los del vendedor. */

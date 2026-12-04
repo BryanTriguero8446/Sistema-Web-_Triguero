@@ -12,6 +12,11 @@ import { vistaViguetas } from './views/viguetas.js';
 import { vistaPedidos } from './views/pedidos.js';
 import { vistaUsuarios } from './views/usuarios.js';
 import { vistaPrecios } from './views/precios.js';
+import { vistaTipoCambio } from './views/tipoCambio.js';
+import { vistaClientes } from './views/clientes.js';
+import { vistaKardex } from './views/kardex.js';
+import { vistaProductos } from './views/productos.js';
+import { vistaDespachos } from './views/despachos.js';
 
 // Roles (RBAC):
 //  ADMINISTRADOR  acceso total, precios, usuarios y reportes gerenciales.
@@ -38,20 +43,22 @@ export const GRUPOS = [
       { ruta: '/pedidos', titulo: 'Pedidos y cobros', tituloPor: { VENDEDOR: 'Mis pedidos' }, icono: 'cobrar', roles: [A, S, V], vista: vistaPedidos },
       { ruta: '/ventas', titulo: 'Punto de venta', icono: 'ventas', roles: [A, S] },
       { ruta: '/cuentas-cobrar', titulo: 'Cuentas por cobrar', icono: 'cobrar', roles: [A, S] },
+      { ruta: '/clientes', titulo: 'Clientes y proveedores', icono: 'usuarios', roles: [A, S], vista: vistaClientes },
     ],
   },
   {
     titulo: 'Inventario',
     modulos: [
-      { ruta: '/productos', titulo: 'Productos', icono: 'productos', roles: [A] },
+      { ruta: '/productos', titulo: 'Productos', icono: 'productos', roles: [A], vista: vistaProductos },
       { ruta: '/compras', titulo: 'Compras', icono: 'compras', roles: [A, AL] },
-      { ruta: '/kardex', titulo: 'Kardex', icono: 'kardex', roles: TODOS },
+      { ruta: '/despachos', titulo: 'Despachos', icono: 'pedido', roles: [A, S, AL], vista: vistaDespachos },
+      { ruta: '/kardex', titulo: 'Kardex', icono: 'kardex', roles: TODOS, vista: vistaKardex },
     ],
   },
   {
     titulo: 'Costos',
     modulos: [
-      { ruta: '/tipo-cambio', titulo: 'Tipo de cambio', icono: 'cambio', roles: [A] },
+      { ruta: '/tipo-cambio', titulo: 'Tipo de cambio', icono: 'cambio', roles: [A, S], vista: vistaTipoCambio },
       { ruta: '/precios', titulo: 'Costos y precios', icono: 'precios', roles: [A], vista: vistaPrecios },
     ],
   },

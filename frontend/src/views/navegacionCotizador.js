@@ -7,4 +7,6 @@ export const navegacion = {
   borradorVigueta: null,
   /** Pedido a abrir al entrar a Pedidos y cobros (recién solicitado). */
   pedidoAbrir: null,
+  /** Producto a consultar al entrar al Kardex (desde Productos). */
+  kardexProducto: null,
 };

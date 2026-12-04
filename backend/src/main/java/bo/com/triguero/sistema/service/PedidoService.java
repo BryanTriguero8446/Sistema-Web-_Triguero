@@ -41,11 +41,14 @@ public class PedidoService {
     private final JdbcTemplate jdbc;
     private final CotizacionService cotizaciones;
     private final BitacoraService bitacora;
+    private final TercerosService terceros;
 
-    public PedidoService(JdbcTemplate jdbc, CotizacionService cotizaciones, BitacoraService bitacora) {
+    public PedidoService(JdbcTemplate jdbc, CotizacionService cotizaciones, BitacoraService bitacora,
+                         TercerosService terceros) {
         this.jdbc = jdbc;
         this.cotizaciones = cotizaciones;
         this.bitacora = bitacora;
+        this.terceros = terceros;
     }
 
     private static final String SELECT_FILA = """
@@ -208,6 +211,10 @@ public class PedidoService {
              WHERE id_pedido = ?
             """, autor.id(), CotizacionService.ahora(), id);
         bitacora.registrar(autor.id(), "MODIFICAR", "pedido", id.longValue(), Map.of("nro", p.nro(), "estado", "VALIDADO"));
+        // Regla comercial: con mas de 4 compras (pedidos validados) el cliente pasa a FIJO (frecuente).
+        Integer idCliente = jdbc.queryForObject("SELECT id_cliente FROM triguero.pedido WHERE id_pedido = ?",
+            Integer.class, id);
+        terceros.promoverSiEsFrecuente(idCliente, autor.id());
         return obtener(id, autor);
     }
 

@@ -14,7 +14,23 @@ public record PanelResumen(
     List<VentaDiaria> ventasUltimos7Dias,
     List<AlertaStock> alertasStock,
     List<DemandaProyectada> demandaProyectada,
-    Comercial comercial) {
+    Comercial comercial,
+    Despachos despachos,
+    List<Deuda> deudas) {
+
+    /** Entregas pendientes (programadas o en ruta) y pedidos validados aun sin programar. */
+    public record Despachos(int programados, int enRuta, int atrasados, int porProgramar,
+                            List<DespachoPendiente> proximos) {
+    }
+
+    public record DespachoPendiente(int id, String nroPedido, String cliente, LocalDate fechaProgramada,
+                                    String destino, String estado, boolean atrasado) {
+    }
+
+    /** Clientes con saldo pendiente en pedidos (deuda), de mayor a menor. */
+    public record Deuda(int idCliente, String cliente, String telefono, int pedidos, BigDecimal saldo,
+                        LocalDate desde) {
+    }
 
     /** Cotizaciones y pedidos: del propio vendedor o de toda la empresa (admin/asesor). */
     public record Comercial(int cotizacionesHoy, BigDecimal montoCotizadoHoy, int cotizacionesPendientes,

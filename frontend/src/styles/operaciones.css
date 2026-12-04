@@ -1,0 +1,67 @@
+/* Tipo de cambio, clientes y proveedores, productos, Kardex, despachos y tarjetas del panel. */
+
+.texto-ok { color: var(--ok); }
+.texto-peligro { color: var(--peligro); }
+.nota-campo { font-size: .8rem; color: var(--suave); margin: 0; }
+.etq-campo { display: flex; flex-direction: column; gap: .3rem; font-size: .78rem; font-weight: 600; color: var(--suave); }
+.etq-campo input { font-weight: 400; }
+
+/* ---------- modal ancha y grupos de campos ---------- */
+.modal--ancha { width: min(680px, calc(100vw - 2rem)); }
+.grupo-campos { border: 1px solid var(--linea); border-radius: var(--radio-sm); padding: .8rem 1rem 1rem; margin: 0; display: flex; flex-direction: column; gap: .75rem; }
+.grupo-campos legend { padding: 0 .35rem; font-size: .78rem; font-weight: 600; color: var(--suave); text-transform: uppercase; letter-spacing: .04em; }
+.casilla--alineada { align-self: end; padding-bottom: .55rem; }
+.modal input:disabled, .modal select:disabled { background: var(--superficie-2); color: var(--tenue); cursor: not-allowed; }
+
+/* ---------- pestañas ---------- */
+.pestanas { display: flex; gap: .25rem; border-bottom: 1px solid var(--linea); margin-bottom: 1rem; }
+.pestana {
+  border: 0; background: none; font: inherit; font-weight: 500; color: var(--suave); cursor: pointer;
+  padding: .6rem 1rem; border-bottom: 2px solid transparent; margin-bottom: -1px; transition: color .15s, border-color .15s;
+}
+.pestana:hover { color: var(--tinta); }
+.pestana.es-activo { color: var(--tinta); border-bottom-color: var(--acento); }
+.pestana:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; border-radius: 4px; }
+
+/* ---------- tablas ---------- */
+.acciones__grupo { display: flex; gap: .35rem; justify-content: flex-end; flex-wrap: nowrap; }
+.etiqueta--frecuente { background: var(--alerta-suave); color: var(--alerta); border-color: #f0dcb1; margin-left: .3rem; }
+.filtros__select { padding: .45rem .6rem; border: 1px solid var(--linea-2); border-radius: var(--radio-sm); font: inherit; font-size: .88rem; background: var(--superficie); }
+.fila-atrasada > th { box-shadow: inset 3px 0 0 var(--peligro); }
+.estado--ruta { background: #e3ebf5; color: #2f5b8a; }
+
+/* ---------- tipo de cambio ---------- */
+.kpis--tres { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.grafico--tc { height: 280px; }
+.tarjeta + .tarjeta { margin-top: 1rem; }
+
+/* ---------- Kardex ---------- */
+.filtros--kardex { align-items: flex-end; }
+.filtros__buscar--ancho { flex: 2 1 320px; max-width: none; display: flex; flex-direction: column; gap: .3rem; }
+.kardex-cab { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; margin: 1.2rem 0 .8rem; }
+.kardex-cab__titulo { font-size: 1.15rem; font-weight: 600; color: var(--tinta); }
+.kpi__valor small { font-size: .55em; color: var(--suave); font-weight: 500; }
+.tabla--kardex th, .tabla--kardex td { white-space: nowrap; }
+.tabla--kardex .grupo-col { text-align: center; border-bottom: 1px solid var(--linea); }
+.fila-saldo { background: var(--superficie-2); font-weight: 600; }
+
+/* ---------- despachos ---------- */
+.por-despachar { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: .6rem; }
+.por-despachar__item {
+  display: flex; justify-content: space-between; align-items: center; gap: .8rem;
+  border: 1px solid var(--linea); border-radius: var(--radio-sm); padding: .7rem .85rem; background: var(--superficie-2);
+}
+
+/* ---------- panel: despachos y deudas ---------- */
+.rejilla--par { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.lista-panel { list-style: none; margin: 0; padding: 0; }
+.lista-panel__item { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .65rem 0; border-top: 1px solid var(--linea); }
+.lista-panel__item:first-child { border-top: 0; }
+.lista-panel__item.es-atrasado strong { color: var(--peligro); }
+.lista-panel__der { text-align: right; flex: none; }
+.lista-panel__monto { font-family: var(--fuente-num); font-weight: 500; white-space: nowrap; }
+
+@media (max-width: 900px) {
+  .rejilla--par, .kpis--tres { grid-template-columns: 1fr; }
+  .kardex-cab { flex-direction: column; align-items: flex-start; }
+}

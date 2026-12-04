@@ -300,17 +300,20 @@ COMMENT ON TABLE detalle_venta IS 'Productos vendidos con su costo al momento de
 -- 15. despacho
 CREATE TABLE despacho (
     id_despacho         SERIAL          PRIMARY KEY,
-    id_venta            INTEGER         NOT NULL REFERENCES venta (id_venta),
+    id_venta            INTEGER         REFERENCES venta (id_venta),
+    id_pedido           INTEGER,        -- FK a pedido (se agrega despues de crear la tabla pedido)
     id_usuario          INTEGER         REFERENCES usuario (id_usuario),
     fecha_programada    DATE            NOT NULL,
     fecha_entrega       TIMESTAMP,
     destino             VARCHAR(150)    NOT NULL,
     vehiculo            VARCHAR(50),
     estado              VARCHAR(15)     NOT NULL DEFAULT 'PROGRAMADO',
+    observacion         VARCHAR(200),
     CONSTRAINT ck_despacho_estado   CHECK (estado IN ('PROGRAMADO', 'EN_RUTA', 'ENTREGADO', 'CANCELADO')),
-    CONSTRAINT ck_despacho_entrega  CHECK (estado <> 'ENTREGADO' OR fecha_entrega IS NOT NULL)
+    CONSTRAINT ck_despacho_entrega  CHECK (estado <> 'ENTREGADO' OR fecha_entrega IS NOT NULL),
+    CONSTRAINT ck_despacho_origen   CHECK (id_venta IS NOT NULL OR id_pedido IS NOT NULL)
 );
-COMMENT ON TABLE despacho IS 'Entrega fisica de la mercaderia vendida.';
+COMMENT ON TABLE despacho IS 'Entrega fisica de la mercaderia de una venta o de un pedido validado.';
 
 -- =============================================================================
 -- 7. INVENTARIO (KARDEX)
@@ -653,6 +656,9 @@ CREATE TABLE pago_pedido (
 );
 COMMENT ON TABLE pago_pedido IS 'Adelantos y pagos parciales de un pedido.';
 
+-- Despacho de pedidos validados.
+ALTER TABLE despacho ADD CONSTRAINT fk_despacho_pedido FOREIGN KEY (id_pedido) REFERENCES pedido (id_pedido);
+
 -- =============================================================================
 -- INDICES DE APOYO (claves foraneas y consultas frecuentes)
 -- =============================================================================
@@ -676,6 +682,7 @@ CREATE INDEX ix_venta_estado            ON venta (estado);
 CREATE INDEX ix_dv_venta                ON detalle_venta (id_venta);
 CREATE INDEX ix_dv_producto             ON detalle_venta (id_producto);
 CREATE INDEX ix_despacho_venta          ON despacho (id_venta);
+CREATE INDEX ix_despacho_pedido         ON despacho (id_pedido);
 CREATE INDEX ix_despacho_estado         ON despacho (estado, fecha_programada);
 CREATE INDEX ix_mov_producto_fecha      ON movimiento_inventario (id_producto, fecha, id_movimiento);
 CREATE INDEX ix_mov_documento           ON movimiento_inventario (origen, id_documento);
