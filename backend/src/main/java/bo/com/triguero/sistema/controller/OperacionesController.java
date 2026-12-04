@@ -227,15 +227,16 @@ public class OperacionesController {
         return despachos.detalle(id);
     }
 
+    /** Programar y reprogramar: administrador y asesor. El almacen solo registra la salida y la entrega. */
     @PostMapping("/despachos")
-    @PreAuthorize("hasAnyRole('ADMINISTRADOR','ASESOR','ALMACEN')")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR','ASESOR')")
     public ResponseEntity<DespachoFila> programar(@Valid @RequestBody DespachoSolicitud s) {
         return ResponseEntity.status(HttpStatus.CREATED).body(despachos.programar(s.idPedido(), s.fechaProgramada(),
             s.destino(), s.vehiculo(), s.observacion(), UsuarioActual.obtener()));
     }
 
     @PutMapping("/despachos/{id}")
-    @PreAuthorize("hasAnyRole('ADMINISTRADOR','ASESOR','ALMACEN')")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR','ASESOR')")
     public DespachoFila reprogramar(@PathVariable Integer id, @Valid @RequestBody DespachoCambio c) {
         return despachos.reprogramar(id, c.fechaProgramada(), c.destino(), c.vehiculo(), c.observacion(),
             UsuarioActual.obtener());

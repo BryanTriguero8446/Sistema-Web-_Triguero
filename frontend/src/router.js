@@ -1,6 +1,6 @@
 // Enrutador por hash y estructura común: menú lateral por rol,
 // barra superior con el usuario y el tipo de cambio vigente.
-import { api, sesion } from './api/http.js';
+import { api, sesion, reiniciarApp } from './api/http.js';
 import { panelDemo } from './api/demo.js';
 import { icono } from './ui/iconos.js';
 import { tc, porcentaje, variacion, escapar } from './ui/formato.js';
@@ -152,7 +152,7 @@ function layout(contenedor, actual, usuario) {
 
   contenedor.querySelector('#btn-salir').addEventListener('click', () => {
     sesion.cerrar();
-    window.location.hash = '#/login';
+    reiniciarApp('#/login');
   });
   contenedor.querySelector('#btn-menu').addEventListener('click', () => {
     contenedor.querySelector('.app').classList.toggle('menu-abierto');
@@ -201,7 +201,12 @@ function resolver(contenedor) {
   }
   const modulos = permitidos(usuario.rol).flatMap((g) => g.modulos);
   const sub = SUBRUTAS.find((r) => r.ruta === ruta && r.roles.includes(usuario.rol));
-  const modulo = sub || modulos.find((m) => m.ruta === ruta) || modulos[0];
+  const modulo = sub || modulos.find((m) => m.ruta === ruta);
+  if (!modulo) {
+    // Ruta de otro rol (o inexistente): se lleva al usuario a su propio inicio.
+    window.location.replace(`#${modulos[0].ruta}`);
+    return;
+  }
   const area = layout(contenedor, modulo, usuario);
   (modulo.vista || vistaPendiente)(area, modulo, usuario);
 }

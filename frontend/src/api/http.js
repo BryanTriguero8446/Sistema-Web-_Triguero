@@ -32,6 +32,15 @@ export const sesion = {
   },
 };
 
+/**
+ * Recarga la aplicación en la ruta indicada. Se usa al iniciar y cerrar sesión
+ * para que cada usuario (y su rol) empiece con el estado de pantalla limpio.
+ */
+export function reiniciarApp(ruta) {
+  window.location.replace(`${window.location.pathname}${window.location.search}${ruta}`);
+  window.location.reload();
+}
+
 export class ApiError extends Error {
   constructor(status, detalle) {
     super(detalle?.detail || (status ? `Error ${status}` : 'No se pudo conectar con el servidor'));
@@ -63,7 +72,7 @@ async function solicitud(metodo, ruta, cuerpo, { comoBlob = false } = {}) {
 
   if (resp.status === 401 && !ruta.startsWith('/auth/')) {
     sesion.cerrar();
-    window.location.hash = '#/login';
+    reiniciarApp('#/login');
   }
   if (!resp.ok) {
     const det = await resp.json().catch(() => null);

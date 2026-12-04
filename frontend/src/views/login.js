@@ -1,4 +1,4 @@
-import { api, sesion } from '../api/http.js';
+import { api, sesion, reiniciarApp } from '../api/http.js';
 
 export function vistaLogin(contenedor) {
   contenedor.innerHTML = `
@@ -44,7 +44,8 @@ export function vistaLogin(contenedor) {
     try {
       const r = await api.post('/auth/login', datos);
       sesion.guardar(r.token, r.usuario, r.expira);
-      window.location.hash = '#/panel';
+      // Recarga completa: el nuevo usuario empieza sin filtros ni pantallas de la sesión anterior.
+      reiniciarApp('#/panel');
     } catch (err) {
       // Mensaje genérico ante credenciales inválidas (Tabla 46).
       error.textContent = err.esDeConexion

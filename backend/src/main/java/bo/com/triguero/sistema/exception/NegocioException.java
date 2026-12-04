@@ -28,6 +28,11 @@ public class NegocioException extends RuntimeException {
         return new NegocioException(HttpStatus.CONFLICT, mensaje);
     }
 
+    /** Accion no permitida para el rol del usuario (403). */
+    public static NegocioException prohibido(String mensaje) {
+        return new NegocioException(HttpStatus.FORBIDDEN, mensaje);
+    }
+
     public static NegocioException noAutorizado() {
         return new NegocioException(HttpStatus.UNAUTHORIZED, "Sesion no valida");
     }

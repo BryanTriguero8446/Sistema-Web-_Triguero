@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import bo.com.triguero.sistema.exception.NegocioException;
+import bo.com.triguero.sistema.security.Roles;
 import bo.com.triguero.sistema.security.UsuarioAutenticado;
 
 /**
@@ -219,6 +220,10 @@ public class DespachoService {
 
     @Transactional
     public DespachoFila cambiarEstado(Integer id, String nuevo, UsuarioAutenticado autor) {
+        // El despachador (almacen) solo registra la salida a ruta y la entrega; cancelar es del asesor.
+        if (Roles.ALMACEN.equals(autor.rol()) && !Set.of("EN_RUTA", "ENTREGADO").contains(nuevo)) {
+            throw NegocioException.prohibido("El almacen solo registra la salida a ruta y la entrega del despacho");
+        }
         DespachoFila d = obtener(id);
         Set<String> permitidos = TRANSICIONES.getOrDefault(d.estado(), Set.of());
         if (!permitidos.contains(nuevo)) {

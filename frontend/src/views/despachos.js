@@ -16,13 +16,17 @@ const fechaHora = (iso) =>
     ? new Intl.DateTimeFormat('es-BO', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)).replace('.', '')
     : '';
 
-export function vistaDespachos(area) {
+// Administrador y asesor programan; el despachador (almacén) solo registra la salida y la entrega.
+let programa = false;
+
+export function vistaDespachos(area, _modulo, usuario) {
+  programa = ['ADMINISTRADOR', 'ASESOR'].includes(usuario?.rol);
   area.innerHTML = `
     <section class="modulo">
       <header class="modulo__cab aparece">
         <div>
           <h1 class="modulo__titulo">Despachos</h1>
-          <p class="modulo__sub">Programe la entrega de los pedidos validados y registre su salida y entrega.</p>
+          <p class="modulo__sub">${programa ? 'Programe la entrega de los pedidos validados y registre su salida y entrega.' : 'Entregas programadas: registre la salida a ruta y la entrega al cliente. Toque un despacho para ver la carga.'}</p>
         </div>
       </header>
       <section class="tarjeta aparece" style="--i:1" id="dp-por">
@@ -96,10 +100,10 @@ async function cargarPorDespachar(area) {
               <li class="por-despachar__item">
                 <div>
                   <strong>${escapar(p.cliente)}</strong>
-                  <small class="suave bloque"><span class="mono">${escapar(p.nroPedido)}</span> · ${bs(p.total)}${Number(p.saldo) > 0 ? ` · <span class="texto-peligro">saldo ${bs(p.saldo)}</span>` : ' · pagado'}</small>
+                  <small class="suave bloque"><span class="mono">${escapar(p.nroPedido)}</span>${programa ? ` · ${bs(p.total)}${Number(p.saldo) > 0 ? ` · <span class="texto-peligro">saldo ${bs(p.saldo)}</span>` : ' · pagado'}` : ''}</small>
                   <small class="suave bloque">${p.destinoHabitual ? `Destino habitual: ${escapar(p.destinoHabitual)}` : 'Sin destino habitual'}${p.fechaValidacion ? ` · validado ${fechaCorta(p.fechaValidacion)}` : ''}</small>
                 </div>
-                <button type="button" class="boton boton--sm" data-programar="${p.idPedido}">${icono('pedido', 'ico ico--xs')} Programar</button>
+                ${programa ? `<button type="button" class="boton boton--sm" data-programar="${p.idPedido}">${icono('pedido', 'ico ico--xs')} Programar</button>` : '<span class="etiqueta">Lo programa el asesor</span>'}
               </li>`,
               )
               .join('')}
@@ -181,7 +185,7 @@ async function cargarDespachos(area) {
       <table class="tabla tabla--clic">
         <thead><tr>
           <th scope="col">Entrega</th><th scope="col">Pedido y cliente</th><th scope="col">Destino</th>
-          <th scope="col">Estado</th><th scope="col" class="num">Saldo</th><th scope="col"><span class="sr">Acciones</span></th>
+          <th scope="col">Estado</th>${programa ? '<th scope="col" class="num">Saldo</th>' : ''}<th scope="col"><span class="sr">Acciones</span></th>
         </tr></thead>
         <tbody>
           ${lista
@@ -192,7 +196,7 @@ async function cargarDespachos(area) {
               <td><span class="mono">${escapar(x.nroPedido)}</span><small class="bloque">${escapar(x.cliente)}${x.telefono ? ` · ${escapar(x.telefono)}` : ''}</small></td>
               <td>${escapar(x.destino)}${x.vehiculo || x.observacion ? `<small class="suave bloque">${[x.vehiculo, x.observacion].filter(Boolean).map(escapar).join(' · ')}</small>` : ''}</td>
               <td><span class="estado ${CLASE[x.estado]}">${ESTADOS[x.estado]}</span>${x.responsable ? `<small class="suave bloque">${escapar(x.responsable)}</small>` : ''}</td>
-              <td class="num ${Number(x.saldoPedido) > 0 ? 'texto-peligro' : 'suave'}">${Number(x.saldoPedido) > 0 ? bs(x.saldoPedido) : 'Pagado'}</td>
+              ${programa ? `<td class="num ${Number(x.saldoPedido) > 0 ? 'texto-peligro' : 'suave'}">${Number(x.saldoPedido) > 0 ? bs(x.saldoPedido) : 'Pagado'}</td>` : ''}
               <td class="acciones"><div class="acciones__grupo">${acciones(x)}</div></td>
             </tr>`,
             )
@@ -293,15 +297,17 @@ async function verDetalle(area, id) {
   };
   document.addEventListener('keydown', esc);
   zona.querySelectorAll('[data-cerrar]').forEach((b) => b.addEventListener('click', cerrar));
-  zona.querySelector('#dp-imprimir').addEventListener('click', () => window.print());
+  zona.querySelector('#dp-imprimir').addEventListener('click', () => imprimirHoja(d));
   zona.querySelector('.cajon [data-cerrar]').focus();
 }
 
 function acciones(x) {
   const btn = (accion, texto, clase = 'boton--sec') =>
     `<button type="button" class="boton ${clase} boton--sm" data-id="${x.id}" data-accion="${accion}">${texto}</button>`;
-  if (x.estado === 'PROGRAMADO') return btn('EN_RUTA', 'Salió a ruta', '') + btn('EDITAR', 'Reprogramar') + btn('CANCELADO', 'Cancelar', 'boton--peligro-sec');
-  if (x.estado === 'EN_RUTA') return btn('ENTREGADO', 'Marcar entregado', '') + btn('CANCELADO', 'Cancelar', 'boton--peligro-sec');
+  const gestion = (b) => (programa ? b : '');
+  if (x.estado === 'PROGRAMADO')
+    return btn('EN_RUTA', 'Salió a ruta', '') + gestion(btn('EDITAR', 'Reprogramar') + btn('CANCELADO', 'Cancelar', 'boton--peligro-sec'));
+  if (x.estado === 'EN_RUTA') return btn('ENTREGADO', 'Marcar entregado', '') + gestion(btn('CANCELADO', 'Cancelar', 'boton--peligro-sec'));
   return '';
 }
 
@@ -322,4 +328,55 @@ async function accion(area, x, que, boton) {
     notificar(e.message, 'error');
     boton.disabled = false;
   }
+}
+
+/* ---------- hoja de carga imprimible ---------- */
+
+// Se arma una hoja aparte en <body> y se imprime solo esa: el panel lateral es
+// fijo y con desplazamiento, y el navegador lo recorta o lo deja en blanco.
+function imprimirHoja(d) {
+  const c = d.cliente;
+  document.querySelector('#hoja-carga')?.remove();
+  const hoja = document.createElement('section');
+  hoja.id = 'hoja-carga';
+  const fila = (etq, v) => (v ? `<tr><th>${etq}</th><td>${escapar(v)}</td></tr>` : '');
+  hoja.innerHTML = `
+    <header class="hoja__cab">
+      <div>
+        <p class="hoja__empresa">Distribuidora Triguero</p>
+        <h1>Hoja de carga</h1>
+      </div>
+      <div class="hoja__nro">
+        <strong>${escapar(d.nroPedido)}</strong>
+        <span>Entrega: ${fechaCorta(d.fechaProgramada)} ${d.fechaProgramada.slice(0, 4)}</span>
+        <span>Estado: ${ESTADOS[d.estado]}</span>
+      </div>
+    </header>
+    <table class="hoja__datos">
+      ${fila('Cliente', c.nombre)}${fila('CI / NIT', c.ciNit)}${fila('Teléfono', c.telefono)}
+      ${fila('Dirección', c.direccion)}${fila('Entregar en', d.destino)}${fila('Vehículo', d.vehiculo)}${fila('Observación', d.observacion)}
+    </table>
+    <table class="hoja__items">
+      <thead><tr><th>#</th><th>Material</th><th>Detalle</th><th class="num">Cantidad</th><th>Unidad</th><th class="chk">Cargado</th></tr></thead>
+      <tbody>
+        ${d.items
+          .map(
+            (i, n) => `<tr><td>${n + 1}</td><td>${escapar(i.descripcion)}${i.codigo ? `<small>${escapar(i.codigo)}</small>` : ''}</td>
+              <td>${escapar(i.detalle || '')}</td><td class="num"><strong>${cantidad(i.cantidad)}</strong></td><td>${escapar(i.unidad || '')}</td><td class="chk">☐</td></tr>`,
+          )
+          .join('')}
+      </tbody>
+    </table>
+    <div class="hoja__firmas">
+      <div><span></span>Despachado por</div>
+      <div><span></span>Recibido conforme (nombre y CI)</div>
+    </div>
+    <p class="hoja__pie">Impreso el ${new Intl.DateTimeFormat('es-BO', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date())}</p>`;
+  document.body.append(hoja);
+  const limpiar = () => {
+    hoja.remove();
+    window.removeEventListener('afterprint', limpiar);
+  };
+  window.addEventListener('afterprint', limpiar);
+  window.print();
 }
