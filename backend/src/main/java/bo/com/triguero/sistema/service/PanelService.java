@@ -97,6 +97,8 @@ public class PanelService {
                 + " MIN(p.fecha_solicitud)::date"
                 + " FROM triguero.pedido p JOIN triguero.cliente cl ON cl.id_cliente = p.id_cliente"
                 + " WHERE p.estado <> 'ANULADO' AND p.saldo > 0" + filtro
+                // Los pedidos ya vendidos se cobran por Cuentas por cobrar.
+                + " AND NOT EXISTS (SELECT 1 FROM triguero.venta v WHERE v.id_cotizacion = p.id_cotizacion AND v.estado <> 'ANULADA')"
                 + " GROUP BY cl.id_cliente, cl.nombre, cl.telefono ORDER BY SUM(p.saldo) DESC LIMIT 6",
             (rs, i) -> new Deuda(rs.getInt(1), rs.getString(2), rs.getString(3), rs.getInt(4), rs.getBigDecimal(5),
                 rs.getObject(6, LocalDate.class)));
@@ -110,7 +112,8 @@ public class PanelService {
             + " (SELECT COALESCE(SUM(total), 0) FROM triguero.cotizacion WHERE fecha >= ? AND fecha < ?" + filtro + "),"
             + " (SELECT COUNT(*) FROM triguero.cotizacion WHERE estado = 'PENDIENTE'" + filtro + ")::int,"
             + " (SELECT COUNT(*) FROM triguero.pedido WHERE estado = 'SOLICITADO'" + filtro + ")::int,"
-            + " (SELECT COALESCE(SUM(saldo), 0) FROM triguero.pedido WHERE estado <> 'ANULADO'" + filtro + ")";
+            + " (SELECT COALESCE(SUM(p.saldo), 0) FROM triguero.pedido p WHERE p.estado <> 'ANULADO'"
+            + " AND NOT EXISTS (SELECT 1 FROM triguero.venta v WHERE v.id_cotizacion = p.id_cotizacion AND v.estado <> 'ANULADA')" + filtro.replace("id_usuario", "p.id_usuario") + ")";
         return jdbc.queryForObject(sql,
             (rs, i) -> new Comercial(rs.getInt(1), rs.getBigDecimal(2), rs.getInt(3), rs.getInt(4), rs.getBigDecimal(5)),
             Date.valueOf(hoy), Date.valueOf(hoy.plusDays(1)), Date.valueOf(hoy), Date.valueOf(hoy.plusDays(1)));

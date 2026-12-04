@@ -239,6 +239,16 @@ public class DespachoService {
                SET estado = ?, id_usuario = ?, fecha_entrega = CASE WHEN ? = 'ENTREGADO' THEN ? ELSE fecha_entrega END
              WHERE id_despacho = ?
             """, nuevo, autor.id(), nuevo, CotizacionService.ahora(), id);
+        if ("ENTREGADO".equals(nuevo)) {
+            // Respaldo de la entrega: la venta del pedido (si existe) queda despachada.
+            jdbc.update("""
+                UPDATE triguero.venta SET estado = 'DESPACHADA'
+                 WHERE estado = 'REGISTRADA'
+                   AND id_cotizacion = (SELECT p.id_cotizacion FROM triguero.despacho d
+                                          JOIN triguero.pedido p ON p.id_pedido = d.id_pedido
+                                         WHERE d.id_despacho = ?)
+                """, id);
+        }
         bitacora.registrar(autor.id(), "MODIFICAR", "despacho", id.longValue(),
             Map.of("pedido", d.nroPedido(), "estadoAnterior", d.estado(), "estadoNuevo", nuevo));
         return obtener(id);

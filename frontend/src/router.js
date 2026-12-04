@@ -17,6 +17,11 @@ import { vistaClientes } from './views/clientes.js';
 import { vistaKardex } from './views/kardex.js';
 import { vistaProductos } from './views/productos.js';
 import { vistaDespachos } from './views/despachos.js';
+import { vistaVentas } from './views/ventas.js';
+import { vistaCompras } from './views/compras.js';
+import { vistaCuentasCobrar } from './views/cuentasCobrar.js';
+import { vistaReportes } from './views/reportes.js';
+import { vistaProyecciones } from './views/proyecciones.js';
 
 // Roles (RBAC):
 //  ADMINISTRADOR  acceso total, precios, usuarios y reportes gerenciales.
@@ -41,8 +46,8 @@ export const GRUPOS = [
     modulos: [
       { ruta: '/cotizador', titulo: 'Cotizador', icono: 'cotizador', roles: [A, S, V], vista: vistaCotizador },
       { ruta: '/pedidos', titulo: 'Pedidos y cobros', tituloPor: { VENDEDOR: 'Mis pedidos' }, icono: 'cobrar', roles: [A, S, V], vista: vistaPedidos },
-      { ruta: '/ventas', titulo: 'Punto de venta', icono: 'ventas', roles: [A, S] },
-      { ruta: '/cuentas-cobrar', titulo: 'Cuentas por cobrar', icono: 'cobrar', roles: [A, S] },
+      { ruta: '/ventas', titulo: 'Punto de venta', icono: 'ventas', roles: [A, S], vista: vistaVentas },
+      { ruta: '/cuentas-cobrar', titulo: 'Cuentas por cobrar', icono: 'cobrar', roles: [A, S], vista: vistaCuentasCobrar },
       { ruta: '/clientes', titulo: 'Clientes y proveedores', icono: 'usuarios', roles: [A, S], vista: vistaClientes },
     ],
   },
@@ -50,7 +55,7 @@ export const GRUPOS = [
     titulo: 'Inventario',
     modulos: [
       { ruta: '/productos', titulo: 'Productos', icono: 'productos', roles: [A], vista: vistaProductos },
-      { ruta: '/compras', titulo: 'Compras', icono: 'compras', roles: [A, AL] },
+      { ruta: '/compras', titulo: 'Compras', icono: 'compras', roles: [A, AL], vista: vistaCompras },
       { ruta: '/despachos', titulo: 'Despachos', icono: 'pedido', roles: [A, S, AL], vista: vistaDespachos },
       { ruta: '/kardex', titulo: 'Kardex', icono: 'kardex', roles: TODOS, vista: vistaKardex },
     ],
@@ -65,8 +70,8 @@ export const GRUPOS = [
   {
     titulo: 'Análisis',
     modulos: [
-      { ruta: '/proyecciones', titulo: 'Proyecciones', icono: 'proyecciones', roles: [A, S] },
-      { ruta: '/reportes', titulo: 'Reportes', icono: 'reportes', roles: [A, S] },
+      { ruta: '/proyecciones', titulo: 'Proyecciones', icono: 'proyecciones', roles: [A, S], vista: vistaProyecciones },
+      { ruta: '/reportes', titulo: 'Reportes', icono: 'reportes', roles: [A, S], vista: vistaReportes },
     ],
   },
   {

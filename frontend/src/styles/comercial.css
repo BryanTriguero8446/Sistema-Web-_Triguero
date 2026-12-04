@@ -1,0 +1,43 @@
+/* Punto de venta, compras, cuentas por cobrar/pagar, reportes y proyecciones. */
+
+.tachado { text-decoration: line-through; }
+.modulo__cab .boton { flex: none; }
+
+/* ---------- punto de venta ---------- */
+.tabla--pv td, .tabla--pv th { vertical-align: middle; }
+.tabla--pv .campo-num { width: 90px; text-align: right; }
+.pv-totales { margin: 0; display: grid; gap: .3rem; justify-content: end; font-size: .92rem; }
+.pv-totales > div { display: grid; grid-template-columns: 140px 130px; gap: .75rem; }
+.pv-totales dt { color: var(--suave); text-align: right; }
+.pv-totales dd { margin: 0; text-align: right; font-family: var(--fuente-num); }
+.pv-totales__total { border-top: 1px solid var(--linea); padding-top: .35rem; font-weight: 600; font-size: 1.05rem; }
+.pv-totales__total dt { color: var(--tinta); }
+.pv-cotizaciones { margin-top: .8rem; }
+.pv-cotizaciones summary { cursor: pointer; color: var(--suave); font-size: .88rem; margin-bottom: .6rem; }
+.cajon .pv-totales { margin-top: .8rem; }
+
+/* ---------- compras ---------- */
+.tabla--compra .campo-num { width: 100px; text-align: right; }
+.resumen-compra { display: flex; flex-wrap: wrap; gap: .4rem 1.5rem; justify-content: flex-end; font-size: .9rem; }
+.resumen-compra strong { font-family: var(--fuente-num); }
+
+/* ---------- cuentas ---------- */
+.fila-vencida > th { box-shadow: inset 3px 0 0 var(--peligro); }
+.estado--parcial { background: #e3ebf5; color: #2f5b8a; }
+
+/* ---------- reportes y proyecciones ---------- */
+.rejilla-graficos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.grafico { position: relative; height: 300px; }
+.grafico--alto { height: 360px; }
+.barra-uso { height: 6px; border-radius: 3px; background: var(--superficie-2); overflow: hidden; margin-top: .3rem; }
+.barra-uso > span { display: block; height: 100%; background: var(--acento); }
+.metricas { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .6rem; }
+.metrica { border: 1px solid var(--linea); border-radius: var(--radio-sm); padding: .6rem .8rem; }
+.metrica.es-activo { border-color: var(--acento); box-shadow: inset 0 0 0 1px var(--acento); }
+.metrica__nombre { font-weight: 600; font-size: .88rem; }
+.metrica__valor { font-family: var(--fuente-num); font-size: .82rem; color: var(--suave); }
+
+@media (max-width: 900px) {
+  .rejilla-graficos { grid-template-columns: 1fr; }
+  .pv-totales > div { grid-template-columns: 110px 110px; }
+}

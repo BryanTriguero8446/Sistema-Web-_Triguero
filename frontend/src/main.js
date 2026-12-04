@@ -9,6 +9,7 @@ import './styles/viguetas.css';
 import './styles/linea.css';
 import './styles/gestion.css';
 import './styles/operaciones.css';
+import './styles/comercial.css';
 import { iniciarRouter } from './router.js';
 
 iniciarRouter(document.querySelector('#app'));

@@ -199,6 +199,15 @@ public class PedidoService {
         return r.get(0);
     }
 
+    /** Un pedido vendido se cobra desde Cuentas por cobrar. */
+    private boolean vendido(Integer idPedido) {
+        Integer n = jdbc.queryForObject("""
+            SELECT COUNT(*) FROM triguero.venta v JOIN triguero.pedido p ON p.id_cotizacion = v.id_cotizacion
+             WHERE p.id_pedido = ? AND v.estado <> 'ANULADA'
+            """, Integer.class, idPedido);
+        return n != null && n > 0;
+    }
+
     /** Validacion final del pedido (ADMINISTRADOR o ASESOR). */
     @Transactional
     public PedidoDetalle validar(Integer id, UsuarioAutenticado autor) {
@@ -224,6 +233,9 @@ public class PedidoService {
         if ("ANULADO".equals(p.estado())) {
             throw NegocioException.conflicto("El pedido ya esta anulado");
         }
+        if (vendido(id)) {
+            throw NegocioException.conflicto("El pedido ya fue vendido; anule primero la venta");
+        }
         if (p.pagado().signum() > 0) {
             throw NegocioException.conflicto("El pedido tiene pagos registrados por " + p.pagado()
                 + " Bs; no puede anularse");
@@ -242,6 +254,9 @@ public class PedidoService {
         }
         if (p.saldo().signum() == 0) {
             throw NegocioException.conflicto("El pedido ya esta pagado");
+        }
+        if (vendido(id)) {
+            throw NegocioException.conflicto("El pedido ya fue vendido: registre el cobro en Cuentas por cobrar");
         }
         BigDecimal monto = s.monto().setScale(2, RoundingMode.HALF_UP);
         if (monto.compareTo(p.saldo()) > 0) {

@@ -168,8 +168,12 @@ CREATE UNIQUE INDEX ux_tc_oficial_fecha ON tipo_cambio (fecha) WHERE tipo = 'OFI
 -- =============================================================================
 
 -- 9. compra
+-- Correlativo interno de compra (CMP-aaaa-nnnnnn).
+CREATE SEQUENCE seq_nro_compra;
+
 CREATE TABLE compra (
     id_compra           SERIAL          PRIMARY KEY,
+    nro_compra          VARCHAR(20)     UNIQUE,
     id_proveedor        INTEGER         NOT NULL REFERENCES proveedor (id_proveedor),
     id_usuario          INTEGER         NOT NULL REFERENCES usuario (id_usuario),
     id_tipo_cambio      INTEGER         REFERENCES tipo_cambio (id_tipo_cambio),
@@ -184,6 +188,7 @@ CREATE TABLE compra (
     total_bs            NUMERIC(14,2)   NOT NULL,
     condicion_pago      VARCHAR(15)     NOT NULL,
     estado              VARCHAR(15)     NOT NULL DEFAULT 'PENDIENTE',
+    observacion         VARCHAR(200),
     CONSTRAINT ck_compra_moneda     CHECK (moneda IN ('BOB', 'USD')),
     CONSTRAINT ck_compra_tc         CHECK (tc_aplicado > 0),
     CONSTRAINT ck_compra_tc_usd     CHECK (moneda = 'BOB' OR id_tipo_cambio IS NOT NULL),   -- RN-04
@@ -260,6 +265,9 @@ CREATE TABLE detalle_cotizacion (
 COMMENT ON TABLE detalle_cotizacion IS 'Lineas de la cotizacion con el calculo por medidas (RN-12).';
 
 -- 13. venta
+-- Correlativo del numero de venta (VEN-aaaa-nnnnnn).
+CREATE SEQUENCE seq_nro_venta;
+
 CREATE TABLE venta (
     id_venta        SERIAL          PRIMARY KEY,
     id_cliente      INTEGER         REFERENCES cliente (id_cliente),
@@ -274,6 +282,7 @@ CREATE TABLE venta (
     costo_total     NUMERIC(14,2)   NOT NULL,
     utilidad        NUMERIC(14,2)   NOT NULL,
     estado          VARCHAR(15)     NOT NULL DEFAULT 'REGISTRADA',
+    observacion     VARCHAR(200),
     CONSTRAINT ck_venta_canal       CHECK (canal IN ('MOSTRADOR', 'TELEFONO', 'WHATSAPP')),
     CONSTRAINT ck_venta_pago        CHECK (tipo_pago IN ('CONTADO', 'CREDITO', 'TRANSFERENCIA')),
     CONSTRAINT ck_venta_credito     CHECK (tipo_pago <> 'CREDITO' OR id_cliente IS NOT NULL),

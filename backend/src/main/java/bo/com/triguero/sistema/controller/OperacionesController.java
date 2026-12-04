@@ -135,7 +135,7 @@ public class OperacionesController {
     /* ------------------------------ proveedores ------------------------------ */
 
     @GetMapping("/proveedores")
-    @PreAuthorize("hasAnyRole('ADMINISTRADOR','ASESOR')")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR','ASESOR','ALMACEN')")
     public List<ProveedorFila> proveedores(@RequestParam(required = false) String q,
                                            @RequestParam(defaultValue = "false") boolean inactivos) {
         return terceros.listarProveedores(q, inactivos);
