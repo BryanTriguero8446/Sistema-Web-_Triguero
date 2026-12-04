@@ -60,6 +60,8 @@
 .buscador__lista [role="option"] { padding: .55rem .7rem; border-radius: var(--radio-sm); cursor: pointer; }
 .buscador__lista [aria-selected="true"] { background: var(--acento-suave); }
 .buscador__vacio { padding: .8rem; color: var(--suave); font-size: .88rem; }
+/* Con la lista abierta, el bloque que la contiene se pinta por encima de los siguientes. */
+:where(.aparece, .tarjeta):has(.buscador__lista:not([hidden])) { position: relative; z-index: 5; }
 .opcion { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .opcion__texto { display: flex; flex-direction: column; min-width: 0; }
 .opcion__texto strong { font-weight: 500; color: var(--tinta); font-size: .92rem; }

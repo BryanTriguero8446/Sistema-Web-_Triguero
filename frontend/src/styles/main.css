@@ -266,7 +266,9 @@ input:focus { outline: none; border-color: var(--acento); box-shadow: 0 0 0 3px 
 .pendiente h1 { font-size: 1.4rem; font-weight: 600; color: var(--tinta); margin-bottom: 1rem; }
 
 /* ---------- movimiento ---------- */
-.aparece { animation: aparecer .55s var(--ease) both; animation-delay: calc(var(--i, 0) * 60ms); }
+/* backwards (no both): al terminar la animacion no queda un transform aplicado, que
+   convertiria cada bloque en un contexto de apilamiento y taparia las listas desplegables. */
+.aparece { animation: aparecer .55s var(--ease) backwards; animation-delay: calc(var(--i, 0) * 60ms); }
 @keyframes aparecer { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes llenar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes brillo { to { background-position: -200% 0; } }

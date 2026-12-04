@@ -16,6 +16,11 @@ const ESTADO = { REGISTRADA: 'Registrada', DESPACHADA: 'Despachada', ANULADA: 'A
 const CLASE = { REGISTRADA: 'estado--pendiente', DESPACHADA: 'estado--aceptada', ANULADA: 'estado--vencida' };
 
 const filtro = { desde: hoyIso(), hasta: hoyIso(), estado: '', tipoPago: '', q: '', pagina: 0 };
+/** Texto del buscador de "Por vender" (cliente o N.º de pedido / cotización). */
+let qConv = '';
+
+/** Sin tildes y en minúsculas, para comparar al buscar. */
+const normalizar = (t) => String(t ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 let admin = false;
 
 const opciones = (obj, actual = '') => Object.entries(obj).map(([v, t]) => `<option value="${v}" ${v === actual ? 'selected' : ''}>${t}</option>`).join('');
@@ -104,18 +109,39 @@ async function cargarConvertibles(area) {
       </div>
       ${pedidos.length ? `<span class="insignia insignia--alerta">${pedidos.length}</span>` : ''}
     </header>
-    ${pedidos.length ? `<ul class="por-despachar">${pedidos.map(item).join('')}</ul>` : ''}
     ${
-      cotizaciones.length
-        ? `<details class="pv-cotizaciones"><summary>Cotizaciones vigentes sin pedido (${cotizaciones.length})</summary><ul class="por-despachar">${cotizaciones.map(item).join('')}</ul></details>`
+      lista.length
+        ? `<div class="filtros"><input type="search" class="filtros__buscar" id="pv-conv-q" placeholder="Buscar por cliente o N.º de pedido / cotización…" aria-label="Buscar pedido o cotización por vender" value="${escapar(qConv)}" /></div>`
         : ''
-    }`;
-  cont.querySelectorAll('[data-convertir]').forEach((b) =>
-    b.addEventListener('click', () => {
-      const [origen, id] = b.dataset.convertir.split(':');
-      convertir(area, lista.find((c) => c.origen === origen && String(c.id) === id));
-    }),
-  );
+    }
+    <div id="pv-conv-lista"></div>`;
+
+  const pintarLista = () => {
+    const q = normalizar(qConv.trim());
+    const coincide = (c) => !q || normalizar(`${c.cliente} ${c.nro}`).includes(q);
+    const ped = pedidos.filter(coincide);
+    const cot = cotizaciones.filter(coincide);
+    const zona = cont.querySelector('#pv-conv-lista');
+    zona.innerHTML = `
+      ${ped.length ? `<ul class="por-despachar">${ped.map(item).join('')}</ul>` : ''}
+      ${
+        cot.length
+          ? `<details class="pv-cotizaciones" ${q ? 'open' : ''}><summary>Cotizaciones vigentes sin pedido (${cot.length})</summary><ul class="por-despachar">${cot.map(item).join('')}</ul></details>`
+          : ''
+      }
+      ${q && !ped.length && !cot.length ? `<p class="suave celda-vacia">Ningún pedido ni cotización coincide con «${escapar(qConv.trim())}».</p>` : ''}`;
+    zona.querySelectorAll('[data-convertir]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const [origen, id] = b.dataset.convertir.split(':');
+        convertir(area, lista.find((c) => c.origen === origen && String(c.id) === id));
+      }),
+    );
+  };
+  cont.querySelector('#pv-conv-q')?.addEventListener('input', (e) => {
+    qConv = e.target.value;
+    pintarLista();
+  });
+  pintarLista();
 }
 
 function convertir(area, c) {
