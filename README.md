@@ -122,6 +122,20 @@ uvicorn app.main:app --reload --port 8000
 pytest
 ```
 
+## Demostración de proyecciones (datos piloto)
+
+Las proyecciones necesitan al menos 26 semanas de ventas por producto. Para demostrarlas sin ensuciar la base real, se usa una **copia** con 52 semanas de ventas ficticias (`database/datos_piloto.sql`; el script se niega a correr en `triguero_db`):
+
+```powershell
+$env:PGPASSWORD="..."
+psql -h 127.0.0.1 -U postgres -c "DROP DATABASE IF EXISTS triguero_demo"
+psql -h 127.0.0.1 -U postgres -c "CREATE DATABASE triguero_demo ENCODING 'UTF8'"
+pg_dump -h 127.0.0.1 -U postgres triguero_db | psql -h 127.0.0.1 -U postgres -q -d triguero_demo
+psql -h 127.0.0.1 -U postgres -d triguero_demo -f database/datos_piloto.sql
+```
+
+Luego se inicia el servicio de predicción y el backend apuntando a la copia (`$env:DB_URL="jdbc:postgresql://127.0.0.1:5432/triguero_demo"`), y en **Proyecciones** el administrador presiona «Entrenar y proyectar». Las ventas piloto se numeran `PIL-…` y no mueven el Kardex.
+
 ## Pruebas
 
 - Backend: `mvn test` (JUnit 5, Mockito)
