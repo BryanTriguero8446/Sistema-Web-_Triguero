@@ -2,14 +2,15 @@
 
 Se ejecuta como proceso independiente, accesible solo desde el backend.
 El backend envia las series semanales (vista v_ventas_semanales) y guarda
-el modelo elegido y sus proyecciones en la base de datos.
+el modelo y sus proyecciones en la base de datos.
+Modelo usado: regresion lineal (ver modelos.py).
 """
 
 import numpy as np
 from fastapi import FastAPI, HTTPException
 
 from .config import settings
-from .modelos import ALGORITMOS, PARAMETROS, elegir, evaluar, proyectar
+from .modelos import ALGORITMO, PARAMETROS, evaluar, proyectar
 from .schemas import (
     MetricaModelo,
     ProyeccionProducto,
@@ -21,19 +22,19 @@ from .schemas import (
 
 app = FastAPI(
     title="Servicio de prediccion - Distribuidora Triguero",
-    version="1.0.0",
+    description="Proyeccion de la demanda semanal por producto con regresion lineal.",
+    version="2.0.0",
 )
 
 
 @app.get("/salud")
 def salud() -> dict:
-    return {"servicio": "prediccion", "estado": "OK", "algoritmos": ALGORITMOS, "min_semanas": settings.min_semanas}
+    return {"servicio": "prediccion", "estado": "OK", "algoritmo": ALGORITMO, "min_semanas": settings.min_semanas}
 
 
 @app.post("/proyecciones", response_model=RespuestaProyeccion)
 def proyectar_producto(solicitud: SolicitudProyeccion) -> RespuestaProyeccion:
-    if solicitud.algoritmo not in ALGORITMOS:
-        raise HTTPException(status_code=422, detail=f"Algoritmo no valido: {solicitud.algoritmo}")
+    """Proyecta un solo producto (sin evaluacion previa)."""
     if len(solicitud.serie) < settings.min_semanas:
         raise HTTPException(
             status_code=422,
@@ -44,14 +45,14 @@ def proyectar_producto(solicitud: SolicitudProyeccion) -> RespuestaProyeccion:
         )
     return RespuestaProyeccion(
         id_producto=solicitud.id_producto,
-        algoritmo=solicitud.algoritmo,
-        proyecciones=proyectar(solicitud.algoritmo, solicitud.serie, solicitud.horizonte),
+        algoritmo=ALGORITMO,
+        proyecciones=proyectar(solicitud.serie, solicitud.horizonte),
     )
 
 
 @app.post("/modelos/entrenar", response_model=RespuestaEntrenamiento)
 def entrenar(solicitud: SolicitudEntrenamiento) -> RespuestaEntrenamiento:
-    """Compara los algoritmos con un holdout, elige el mejor (menor MASE) y proyecta."""
+    """Evalua la regresion lineal con las ultimas semanas reservadas (holdout) y proyecta."""
     validas = {
         s.id_producto: s for s in solicitud.series if len(s.serie) >= settings.min_semanas
     }
@@ -67,25 +68,22 @@ def entrenar(solicitud: SolicitudEntrenamiento) -> RespuestaEntrenamiento:
         idp: np.array([p.cantidad_vendida for p in sorted(s.serie, key=lambda p: p.semana_inicio)], dtype=float)
         for idp, s in validas.items()
     }
-    evaluaciones = evaluar(arrays, solicitud.semanas_prueba)
-    mejor = elegir(evaluaciones)
+    ev = evaluar(arrays, solicitud.semanas_prueba)
     resultados = [
         ProyeccionProducto(
             id_producto=idp,
-            proyecciones=proyectar(mejor.algoritmo, s.serie, solicitud.horizonte, mejor.sigma_por_producto[idp]),
+            proyecciones=proyectar(s.serie, solicitud.horizonte, ev.sigma_por_producto[idp]),
         )
         for idp, s in validas.items()
     ]
+    m = ev.metricas
     return RespuestaEntrenamiento(
-        algoritmo=mejor.algoritmo,
+        algoritmo=ALGORITMO,
         semanas_prueba=solicitud.semanas_prueba,
         productos_evaluados=len(validas),
         omitidos=omitidos,
-        metricas=[
-            MetricaModelo(algoritmo=e.algoritmo, mae=e.metricas.mae, rmse=e.metricas.rmse, r2=e.metricas.r2,
-                          mase=e.metricas.mase, parametros=PARAMETROS[e.algoritmo])
-            for e in evaluaciones
-        ],
-        parametros=PARAMETROS[mejor.algoritmo],
+        metricas=[MetricaModelo(algoritmo=ALGORITMO, mae=m.mae, rmse=m.rmse, r2=m.r2, mase=m.mase,
+                                parametros=PARAMETROS)],
+        parametros=PARAMETROS,
         resultados=resultados,
     )

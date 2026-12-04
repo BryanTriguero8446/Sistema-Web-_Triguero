@@ -21,17 +21,26 @@ def test_salud():
     assert r.json()["estado"] == "OK"
 
 
-def test_proyeccion_ingenua_repite_ultima_semana():
-    serie = _serie(30)
+def test_proyeccion_regresion_lineal():
+    serie = _serie_estacional(30, 50, 1.0)
     r = cliente.post("/proyecciones", json={"id_producto": 1, "horizonte": 3, "serie": serie})
     assert r.status_code == 200
     datos = r.json()
-    assert datos["algoritmo"] == "INGENUO"
+    assert datos["algoritmo"] == "REGRESION_LINEAL"
     assert len(datos["proyecciones"]) == 3
-    ultima = serie[-1]["cantidad_vendida"]
     for p in datos["proyecciones"]:
-        assert p["cantidad_proyectada"] == ultima
-        assert p["limite_inferior"] <= p["cantidad_proyectada"] <= p["limite_superior"]
+        assert 0 <= p["limite_inferior"] <= p["cantidad_proyectada"] <= p["limite_superior"]
+
+
+def test_tendencia_perfecta_se_continua():
+    """Si las ventas suben exactamente 2 por semana, la regresion debe seguir la recta."""
+    inicio = date(2025, 6, 2)
+    serie = [{"semana_inicio": str(inicio + timedelta(weeks=i)), "cantidad_vendida": 20 + 2 * i} for i in range(30)]
+    r = cliente.post("/proyecciones", json={"id_producto": 1, "horizonte": 2, "serie": serie})
+    assert r.status_code == 200
+    p = r.json()["proyecciones"]
+    assert abs(p[0]["cantidad_proyectada"] - (20 + 2 * 30)) < 0.5
+    assert abs(p[1]["cantidad_proyectada"] - (20 + 2 * 31)) < 0.5
 
 
 def test_historial_insuficiente():
@@ -52,7 +61,7 @@ def _serie_estacional(n: int, base: float, tendencia: float) -> list[dict]:
     ]
 
 
-def test_entrenar_elige_modelo_y_proyecta():
+def test_entrenar_regresion_lineal_y_proyecta():
     series = [
         {"id_producto": 1, "serie": _serie_estacional(52, 80, 0.8)},
         {"id_producto": 2, "serie": _serie_estacional(40, 30, 0.2)},
@@ -63,10 +72,8 @@ def test_entrenar_elige_modelo_y_proyecta():
     d = r.json()
     assert d["omitidos"] == [3]
     assert d["productos_evaluados"] == 2
-    assert {m["algoritmo"] for m in d["metricas"]} == {
-        "INGENUO", "MEDIA_MOVIL", "SUAVIZAMIENTO_EXP", "REGRESION_LINEAL", "RANDOM_FOREST"}
-    elegido = min(d["metricas"], key=lambda m: (m["mase"], m["rmse"]))
-    assert d["algoritmo"] == elegido["algoritmo"]
+    assert d["algoritmo"] == "REGRESION_LINEAL"
+    assert [m["algoritmo"] for m in d["metricas"]] == ["REGRESION_LINEAL"]
     assert len(d["resultados"]) == 2
     for res in d["resultados"]:
         assert len(res["proyecciones"]) == 4

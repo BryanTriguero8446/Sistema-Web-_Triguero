@@ -1,7 +1,7 @@
 // Proyecciones de demanda semanal. El administrador entrena: el servicio de
-// predicción compara cinco algoritmos con las últimas semanas reservadas y
-// elige el de menor error (MASE); ese modelo queda como único activo (RN-17)
-// y sus proyecciones traen intervalo de confianza del 95 % (RN-18).
+// predicción ajusta una regresión lineal por producto, mide su error con las
+// últimas semanas reservadas y proyecta; ese modelo queda como único activo
+// (RN-17) y sus proyecciones traen intervalo de confianza del 95 % (RN-18).
 import { Chart, LineController, LineElement, PointElement, CategoryScale, LinearScale, Tooltip, Legend, Filler } from 'chart.js';
 import { api } from '../api/http.js';
 import { notificar } from '../ui/notificacion.js';
@@ -12,13 +12,15 @@ Chart.register(LineController, LineElement, PointElement, CategoryScale, LinearS
 
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const fuente = { family: "'IBM Plex Sans', system-ui, sans-serif", size: 12 };
-const NOMBRES = {
-  INGENUO: 'Ingenuo (semana anterior)',
-  MEDIA_MOVIL: 'Media móvil (4 semanas)',
-  SUAVIZAMIENTO_EXP: 'Suavizamiento exponencial (Holt)',
-  REGRESION_LINEAL: 'Regresión lineal',
-  RANDOM_FOREST: 'Random Forest',
-};
+const NOMBRES = { REGRESION_LINEAL: 'Regresión lineal' };
+// Variables con las que la regresión estima la venta de cada semana.
+const VARIABLES = [
+  ['Semana (t)', 'tendencia: si las ventas suben o bajan con el tiempo'],
+  ['Venta de la semana anterior', 'lo más reciente pesa más'],
+  ['Venta de hace 2 semanas', 'confirma si el cambio se mantiene'],
+  ['Venta de hace 4 semanas', 'ciclo mensual'],
+  ['Promedio de las últimas 4 semanas', 'nivel actual de la demanda'],
+];
 const num = (v, d = 2) => (v == null ? '—' : Number(v).toLocaleString('es-BO', { minimumFractionDigits: d, maximumFractionDigits: d }));
 let grafico = null;
 let admin = false;
@@ -43,7 +45,7 @@ export function vistaProyecciones(area, _modulo, usuario) {
 async function generar(area, boton) {
   boton.disabled = true;
   const texto = boton.textContent;
-  boton.textContent = 'Entrenando modelos…';
+  boton.textContent = 'Entrenando modelo…';
   try {
     const r = await api.post('/proyecciones/generar', { horizonte: 4, semanasPrueba: 8 });
     notificar(`Modelo activo: ${NOMBRES[r.modelo.algoritmo] || r.modelo.algoritmo}`);
@@ -83,28 +85,23 @@ function pintar(area, r) {
     return;
   }
   const con = r.productos.filter((p) => p.proximaSemana != null);
-  const comparacion = [...m.comparacion].sort((a, b) => a.mase - b.mase);
   cont.innerHTML = `
     ${aviso}
     <div class="kpis aparece">
       ${kpi('Modelo activo', escapar(NOMBRES[m.algoritmo] || m.algoritmo), `${escapar(m.version)} · ${fechaHora(m.fechaEntrenamiento)}`)}
       ${kpi('Error medio (MAE)', num(m.mae), `RMSE ${num(m.rmse)} unidades`)}
-      ${kpi('MASE', num(m.mase, 3), Number(m.mase) < 1 ? 'mejor que el pronóstico ingenuo' : 'error relativo al ingenuo')}
-      ${kpi('R²', num(m.r2, 3), `${m.semanasPrueba} semanas de prueba`)}
+      ${kpi('R²', num(m.r2, 3), `explica el ${num(Number(m.r2) * 100, 0)} % de la variación`)}
+      ${kpi('Semanas de prueba', String(m.semanasPrueba), 'ocultas al entrenar para medir el error')}
     </div>
     <section class="tarjeta aparece" style="--i:1">
-      <header class="tarjeta__cab"><div><h2 class="tarjeta__titulo">Comparación de algoritmos</h2>
-        <p class="tarjeta__sub">Datos: ${escapar(m.periodoDatos)} · se elige el de menor MASE${m.omitidos.length ? ` · sin historial suficiente: ${m.omitidos.map(escapar).join(', ')}` : ''}</p></div></header>
+      <header class="tarjeta__cab"><div><h2 class="tarjeta__titulo">Cómo calcula el modelo</h2>
+        <p class="tarjeta__sub">Datos: ${escapar(m.periodoDatos)} · venta estimada = b0 + b1·x1 + … + b5·x5 (mínimos cuadrados)${m.omitidos.length ? ` · sin historial suficiente: ${m.omitidos.map(escapar).join(', ')}` : ''}</p></div></header>
       <div class="metricas">
-        ${comparacion
-          .map(
-            (c) => `
-          <div class="metrica ${c.algoritmo === m.algoritmo ? 'es-activo' : ''}">
-            <p class="metrica__nombre">${escapar(NOMBRES[c.algoritmo] || c.algoritmo)}${c.algoritmo === m.algoritmo ? ' ✓' : ''}</p>
-            <p class="metrica__valor">MASE ${num(c.mase, 3)} · MAE ${num(c.mae)}<br />RMSE ${num(c.rmse)} · R² ${num(c.r2, 3)}</p>
-          </div>`,
-          )
-          .join('')}
+        ${VARIABLES.map(([v, d], i) => `
+          <div class="metrica">
+            <p class="metrica__nombre">x${i + 1} · ${escapar(v)}</p>
+            <p class="metrica__valor">${escapar(d)}</p>
+          </div>`).join('')}
       </div>
     </section>
     <section class="tarjeta aparece" style="--i:2">

@@ -12,7 +12,6 @@ class PuntoSerie(BaseModel):
 class SolicitudProyeccion(BaseModel):
     id_producto: int
     horizonte: int = Field(default=4, ge=1, le=12, description="Semanas a proyectar")
-    algoritmo: str = Field(default="INGENUO", description="Algoritmo a usar (ver /modelos/entrenar)")
     serie: list[PuntoSerie] = Field(description="Ventas semanales (vista v_ventas_semanales)")
 
 
@@ -29,9 +28,6 @@ class RespuestaProyeccion(BaseModel):
     algoritmo: str
     granularidad: Literal["SEMANAL", "MENSUAL"] = "SEMANAL"
     proyecciones: list[PuntoProyectado]
-
-
-Algoritmo = Literal["INGENUO", "MEDIA_MOVIL", "SUAVIZAMIENTO_EXP", "REGRESION_LINEAL", "RANDOM_FOREST"]
 
 
 class SerieProducto(BaseModel):

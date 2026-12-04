@@ -30,14 +30,14 @@ import bo.com.triguero.sistema.security.UsuarioAutenticado;
 
 /**
  * Proyeccion de la demanda semanal. Lee las ventas por semana (v_ventas_semanales,
- * solo semanas completas), las envia al servicio de prediccion, que compara los
- * algoritmos y elige el de menor error, y guarda el modelo como unico activo
+ * solo semanas completas), las envia al servicio de prediccion, que ajusta una
+ * regresion lineal por producto y mide su error, y guarda el modelo como unico activo
  * (RN-17) con sus proyecciones e intervalos (RN-18).
  */
 @Service
 public class ProyeccionService {
 
-    private static final DateTimeFormatter VERSION = DateTimeFormatter.ofPattern("'v'yyyyMMdd-HHmmss");
+    private static final DateTimeFormatter VERSION = DateTimeFormatter.ofPattern("'v'yyyyMMdd-HHmmss.SSS");
     private static final DateTimeFormatter DIA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private final JdbcTemplate jdbc;
@@ -100,7 +100,7 @@ public class ProyeccionService {
 
     public record ModeloActivo(Integer id, String algoritmo, String version, LocalDateTime fechaEntrenamiento,
                                String periodoDatos, BigDecimal mae, BigDecimal rmse, BigDecimal r2, BigDecimal mase,
-                               int semanasPrueba, List<MetricaModelo> comparacion, List<String> omitidos) {
+                               int semanasPrueba, List<String> omitidos) {
     }
 
     public record ProductoProyectado(Integer idProducto, String codigo, String producto, String unidad,
@@ -169,10 +169,6 @@ public class ProyeccionService {
               FROM triguero.modelo_prediccion WHERE activo
             """, (rs, i) -> {
             JsonNode p = leer(rs.getString(9));
-            List<MetricaModelo> comp = new ArrayList<>();
-            if (p.has("comparacion")) {
-                p.get("comparacion").forEach(m -> comp.add(json.convertValue(m, MetricaModelo.class)));
-            }
             List<String> omitidos = new ArrayList<>();
             if (p.has("omitidos")) {
                 p.get("omitidos").forEach(o -> omitidos.add(o.asText()));
@@ -180,7 +176,7 @@ public class ProyeccionService {
             return new ModeloActivo(rs.getInt(1), rs.getString(2), rs.getString(3),
                 rs.getObject(4, LocalDateTime.class), rs.getString(5), rs.getBigDecimal(6), rs.getBigDecimal(7),
                 rs.getBigDecimal(8), p.has("mase") ? p.get("mase").decimalValue() : null,
-                p.path("semanasPrueba").asInt(0), comp, omitidos);
+                p.path("semanasPrueba").asInt(0), omitidos);
         });
         return r.isEmpty() ? null : r.get(0);
     }
@@ -229,6 +225,9 @@ public class ProyeccionService {
 
     @Transactional
     public EstadoProyecciones generar(int horizonte, int semanasPrueba, UsuarioAutenticado autor) {
+        // Dos entrenamientos simultaneos (doble clic, dos pestanas) chocarian con "un solo modelo
+        // activo" (RN-17) o con la version: el bloqueo hace que el segundo espere al primero.
+        jdbc.execute("LOCK TABLE triguero.modelo_prediccion IN SHARE ROW EXCLUSIVE MODE");
         LocalDate semana = semanaActual();
         Map<Integer, List<PuntoSerie>> porProducto = new LinkedHashMap<>();
         jdbc.query("""
@@ -286,7 +285,6 @@ public class ProyeccionService {
                 String.class, id));
         }
         parametros.put("omitidos", omitidos);
-        parametros.put("comparacion", r.metricas());
         String parametrosJson;
         try {
             parametrosJson = json.writeValueAsString(parametros);
