@@ -65,9 +65,11 @@ COMMENT ON TABLE categoria IS 'Agrupacion de productos.';
 CREATE TABLE unidad_medida (
     id_unidad       SERIAL          PRIMARY KEY,
     nombre          VARCHAR(30)     NOT NULL UNIQUE,
-    abreviatura     VARCHAR(10)     NOT NULL
+    abreviatura     VARCHAR(10)     NOT NULL,
+    fraccionable    BOOLEAN         NOT NULL DEFAULT FALSE
 );
 COMMENT ON TABLE unidad_medida IS 'Unidades de comercializacion.';
+COMMENT ON COLUMN unidad_medida.fraccionable IS 'TRUE si admite cantidades con decimales (kg, m); bolsa, barra y pieza solo enteras.';
 
 -- 5. producto
 CREATE TABLE producto (
@@ -157,7 +159,10 @@ CREATE TABLE tipo_cambio (
     observacion     VARCHAR(200),
     CONSTRAINT ck_tc_tipo           CHECK (tipo IN ('OFICIAL', 'REFERENCIAL', 'NEGOCIADO')),
     CONSTRAINT ck_tc_valor_compra   CHECK (valor_compra > 0),
-    CONSTRAINT ck_tc_valor_venta    CHECK (valor_venta > 0)
+    CONSTRAINT ck_tc_valor_venta    CHECK (valor_venta > 0),
+    -- Coherencia: Bs 1 a 100 por dolar y compra no mayor que venta.
+    CONSTRAINT ck_tc_rango          CHECK (valor_compra BETWEEN 1 AND 100 AND valor_venta BETWEEN 1 AND 100),
+    CONSTRAINT ck_tc_compra_venta   CHECK (valor_compra <= valor_venta)
 );
 COMMENT ON TABLE tipo_cambio IS 'Registro historico de cotizaciones del dolar.';
 -- Un solo tipo de cambio OFICIAL por fecha.

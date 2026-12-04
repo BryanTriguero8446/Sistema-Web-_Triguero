@@ -29,7 +29,9 @@ spring:
 
 app:
   jwt:
-    secret: ${JWT_SECRET:cambiar-esta-clave-en-produccion-minimo-32-caracteres}
+    # Sin JWT_SECRET el servidor genera una clave aleatoria en cada arranque (las sesiones
+    # se cierran al reiniciar). En produccion definir JWT_SECRET con 32 caracteres o mas.
+    secret: ${JWT_SECRET:}
     expiracion-minutos: ${JWT_EXPIRACION_MIN:480}
   cors:
     origenes-permitidos: ${CORS_ORIGINS:http://localhost:5173}

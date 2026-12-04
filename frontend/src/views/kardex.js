@@ -5,6 +5,7 @@ import { crearBuscador } from '../ui/buscador.js';
 import { bs, cantidad, fechaCorta, escapar } from '../ui/formato.js';
 import { hoyIso } from '../ui/modal.js';
 import { navegacion } from './navegacionCotizador.js';
+import { textoSeguroCsv } from '../ui/comun.js';
 
 const ORIGEN = {
   COMPRA: 'Compra',
@@ -190,7 +191,7 @@ function pintar(res, k) {
 }
 
 function exportar(k) {
-  const celda = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const celda = (v) => `"${textoSeguroCsv(v).replace(/"/g, '""')}"`;
   const filas = [
     ['Fecha', 'Documento', 'Tipo', 'Cantidad', 'Costo unitario', 'Saldo cantidad', 'CPP', 'Saldo valorado', 'Usuario'],
     ...k.movimientos.map((m) => [m.fecha, m.documento || m.origen, m.tipo, m.cantidad, m.costoUnitario, m.saldoCantidad, m.costoPromedio, m.saldoValorado, m.usuario]),

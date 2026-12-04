@@ -149,6 +149,14 @@ public class ProductoService {
         }
     }
 
+    /** Regla de coherencia: un precio de venta definido no puede quedar por debajo del costo (venta a perdida). */
+    private static void noBajoCosto(BigDecimal precio, BigDecimal costo) {
+        if (precio.signum() > 0 && costo != null && precio.compareTo(costo) < 0) {
+            throw NegocioException.invalido("El precio de venta (" + precio.toPlainString()
+                + ") no puede ser menor al costo promedio (" + costo.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString() + ")");
+        }
+    }
+
     private static boolean neg(BigDecimal v) {
         return v != null && v.signum() < 0;
     }
@@ -180,6 +188,7 @@ public class ProductoService {
             if (f.costoInicial() == null || f.costoInicial().signum() < 0) {
                 throw NegocioException.invalido("Indique el costo unitario del inventario inicial");
             }
+            noBajoCosto(cero(f.precioVenta()), f.costoInicial());
             jdbc.queryForObject("SELECT id_movimiento FROM triguero.fn_registrar_entrada(?, ?, ?, ?, 'INICIAL', NULL, ?)",
                 Long.class, id, autor.id(), f.stockInicial(), f.costoInicial(), "Inventario inicial");
         }
@@ -200,6 +209,7 @@ public class ProductoService {
         }
         boolean porMedida = f.rendimiento() != null && f.rendimiento().signum() > 0;
         BigDecimal precio = cero(f.precioVenta());
+        noBajoCosto(precio, a.costoPromedio());
         jdbc.update("""
             UPDATE triguero.producto
                SET id_categoria = ?, id_unidad = ?, codigo = ?, nombre = ?, marca = ?, moneda_referencia = ?,

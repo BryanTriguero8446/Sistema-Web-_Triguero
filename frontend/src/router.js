@@ -57,7 +57,7 @@ export const GRUPOS = [
       { ruta: '/productos', titulo: 'Productos', icono: 'productos', roles: [A], vista: vistaProductos },
       { ruta: '/compras', titulo: 'Compras', icono: 'compras', roles: [A, AL], vista: vistaCompras },
       { ruta: '/despachos', titulo: 'Despachos', icono: 'pedido', roles: [A, S, AL], vista: vistaDespachos },
-      { ruta: '/kardex', titulo: 'Kardex', icono: 'kardex', roles: TODOS, vista: vistaKardex },
+      { ruta: '/kardex', titulo: 'Kardex', icono: 'kardex', roles: [A, S, AL], vista: vistaKardex },
     ],
   },
   {

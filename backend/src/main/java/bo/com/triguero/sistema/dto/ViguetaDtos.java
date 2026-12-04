@@ -9,6 +9,7 @@ import bo.com.triguero.sistema.dto.CatalogoDtos.ClienteResumen;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -61,18 +62,18 @@ public final class ViguetaDtos {
     /* ----------------------------- solicitud ----------------------------- */
 
     public record ItemVigueta(
-        @NotNull @DecimalMin("0.01") @DecimalMax("99999") BigDecimal cantidad,
-        @NotNull @DecimalMin("0.01") @DecimalMax("999") BigDecimal medida,
+        @NotNull @DecimalMin("1") @DecimalMax("99999") @Digits(integer = 5, fraction = 0) BigDecimal cantidad,
+        @NotNull @DecimalMin("0.01") @DecimalMax("12") BigDecimal medida,
         @NotBlank @Size(max = 20) String serie,
         /** Solo el administrador puede enviar un precio distinto al de lista. */
         @DecimalMin("0.01") @DecimalMax("99999") BigDecimal precioMetro) {
     }
 
     public record ItemBloque(
-        @NotNull @DecimalMin("0.01") @DecimalMax("99999") BigDecimal cantidad,
-        @NotNull @DecimalMin("0.001") @DecimalMax("99") BigDecimal alto,
-        @NotNull @DecimalMin("0.001") @DecimalMax("99") BigDecimal ancho,
-        @NotNull @DecimalMin("0.001") @DecimalMax("99") BigDecimal largo,
+        @NotNull @DecimalMin("1") @DecimalMax("99999") @Digits(integer = 5, fraction = 0) BigDecimal cantidad,
+        @NotNull @DecimalMin("0.001") @DecimalMax("6") BigDecimal alto,
+        @NotNull @DecimalMin("0.001") @DecimalMax("6") BigDecimal ancho,
+        @NotNull @DecimalMin("0.001") @DecimalMax("6") BigDecimal largo,
         /** Tipo de complemento de la empresa; null = precio general por m3 de la empresa. */
         Integer idComplemento) {
     }

@@ -22,12 +22,12 @@ INSERT INTO categoria (nombre, descripcion) VALUES
     ('Plomeria',                'Tuberias y accesorios de plomeria'),
     ('Cerraduras',              'Cerraduras y chapas');
 
-INSERT INTO unidad_medida (nombre, abreviatura) VALUES
-    ('Bolsa',      'bol'),
-    ('Barra',      'bar'),
-    ('Pieza',      'pza'),
-    ('Kilogramo',  'kg'),
-    ('Metro',      'm');
+INSERT INTO unidad_medida (nombre, abreviatura, fraccionable) VALUES
+    ('Bolsa',      'bol', FALSE),
+    ('Barra',      'bar', FALSE),
+    ('Pieza',      'pza', FALSE),
+    ('Kilogramo',  'kg',  TRUE),
+    ('Metro',      'm',   TRUE);
 
 -- Usuario administrador inicial.
 -- Contrasena temporal: Admin2026*  (cambiarla en el primer inicio de sesion).

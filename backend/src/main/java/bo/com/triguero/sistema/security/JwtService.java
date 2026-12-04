@@ -1,6 +1,7 @@
 package bo.com.triguero.sistema.security;
 
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Date;
@@ -8,6 +9,8 @@ import java.util.Optional;
 
 import javax.crypto.SecretKey;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import bo.com.triguero.sistema.config.AppProperties;
@@ -25,10 +28,24 @@ public class JwtService {
     private final SecretKey clave;
     private final long minutos;
 
+    /** Valor de ejemplo que estuvo en application.yml: nunca se acepta como clave. */
+    private static final String CLAVE_DE_EJEMPLO = "cambiar-esta-clave-en-produccion-minimo-32-caracteres";
+    private static final Logger LOG = LoggerFactory.getLogger(JwtService.class);
+
     public JwtService(AppProperties props) {
-        byte[] bytes = props.jwt().secret().getBytes(StandardCharsets.UTF_8);
-        if (bytes.length < 32) {
-            throw new IllegalStateException("JWT_SECRET debe tener al menos 32 caracteres");
+        String secreto = props.jwt().secret();
+        byte[] bytes;
+        if (secreto == null || secreto.isBlank() || CLAVE_DE_EJEMPLO.equals(secreto)) {
+            // Sin clave configurada se usa una aleatoria: nadie puede firmar tokens con una
+            // clave conocida. Las sesiones se invalidan al reiniciar el servidor.
+            bytes = new byte[64];
+            new SecureRandom().nextBytes(bytes);
+            LOG.warn("JWT_SECRET no configurado: se genero una clave aleatoria para esta ejecucion");
+        } else {
+            bytes = secreto.getBytes(StandardCharsets.UTF_8);
+            if (bytes.length < 32) {
+                throw new IllegalStateException("JWT_SECRET debe tener al menos 32 caracteres");
+            }
         }
         this.clave = Keys.hmacShaKeyFor(bytes);
         this.minutos = props.jwt().expiracionMinutos();

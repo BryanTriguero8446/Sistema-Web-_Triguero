@@ -35,10 +35,17 @@ public class CompraService {
     private final BitacoraService bitacora;
     private final VentaService ventas;
 
-    public CompraService(JdbcTemplate jdbc, BitacoraService bitacora, VentaService ventas) {
+    /** Tope de coherencia para precios unitarios, fletes y otros costos de una compra (Bs o USD). */
+    static final BigDecimal PRECIO_MAXIMO = new BigDecimal("9999999");
+
+    private final ReglasCantidad reglasCantidad;
+
+    public CompraService(JdbcTemplate jdbc, BitacoraService bitacora, VentaService ventas,
+                         ReglasCantidad reglasCantidad) {
         this.jdbc = jdbc;
         this.bitacora = bitacora;
         this.ventas = ventas;
+        this.reglasCantidad = reglasCantidad;
     }
 
     public record ItemCompra(Integer idProducto, BigDecimal cantidad, BigDecimal precioUnitario) {
@@ -213,6 +220,10 @@ public class CompraService {
             if (existe == null || existe == 0) {
                 throw NegocioException.invalido("Producto no disponible: " + i.idProducto());
             }
+            reglasCantidad.verificar(i.idProducto(), i.cantidad());
+            if (i.precioUnitario().compareTo(PRECIO_MAXIMO) > 0 || i.precioUnitario().stripTrailingZeros().scale() > 4) {
+                throw NegocioException.invalido("Precio unitario no valido (maximo " + PRECIO_MAXIMO + ", hasta 4 decimales)");
+            }
         }
         Integer idTc = null;
         BigDecimal tc = BigDecimal.ONE;
@@ -222,6 +233,9 @@ public class CompraService {
             tc = v.valor();
         }
         BigDecimal transporte = nz(s.costoTransporte());
+        if (transporte.compareTo(PRECIO_MAXIMO) > 0 || nz(s.otrosCostos()).compareTo(PRECIO_MAXIMO) > 0) {
+            throw NegocioException.invalido("El flete y los otros costos no pueden superar " + PRECIO_MAXIMO);
+        }
         BigDecimal otros = nz(s.otrosCostos());
         BigDecimal adicional = transporte.add(otros);
         BigDecimal subOrigen = CERO;

@@ -40,6 +40,7 @@ import bo.com.triguero.sistema.service.TipoCambioService.ResultadoBcb;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -71,8 +72,9 @@ public class OperacionesController {
     public record TipoCambioSolicitud(
         @NotNull LocalDate fecha,
         @NotNull @Pattern(regexp = "OFICIAL|REFERENCIAL|NEGOCIADO") String tipo,
-        @NotNull @DecimalMin("0.0001") @DecimalMax("999") BigDecimal valorCompra,
-        @NotNull @DecimalMin("0.0001") @DecimalMax("999") BigDecimal valorVenta,
+        /* Rango de coherencia: Bs 1 a 100 por dolar (el oficial es 6,96). */
+        @NotNull @DecimalMin("1") @DecimalMax("100") @Digits(integer = 3, fraction = 4) BigDecimal valorCompra,
+        @NotNull @DecimalMin("1") @DecimalMax("100") @Digits(integer = 3, fraction = 4) BigDecimal valorVenta,
         @NotBlank @Size(max = 100) String fuente,
         @Size(max = 200) String observacion) {
     }
@@ -189,7 +191,9 @@ public class OperacionesController {
     }
 
     /** Kardex de un producto en un rango de fechas (todos los roles). */
+    /** El Kardex muestra costos, costo promedio y valor del inventario: no es para el vendedor. */
     @GetMapping("/productos/{id}/kardex")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR','ASESOR','ALMACEN')")
     public Kardex kardex(@PathVariable Integer id,
                          @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
                          @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta) {

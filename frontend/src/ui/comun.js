@@ -85,9 +85,15 @@ export async function abrirPdf(ruta, nombre, boton) {
 }
 
 /** Descarga un CSV generado en el navegador (separador ; para Excel en español). */
+/** Evita la inyeccion de formulas en Excel: un texto que empieza con = + - @ se antepone con '. */
+export function textoSeguroCsv(v) {
+  const t = v == null ? '' : String(v);
+  return /^[=+\-@\t\r]/.test(t) && !/^-?\d+([.,]\d+)?$/.test(t) ? `'${t}` : t;
+}
+
 export function descargarCsv(nombre, columnas, filas) {
   const celda = (v) => {
-    const t = v == null ? '' : String(v);
+    const t = textoSeguroCsv(v);
     return /[";\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
   };
   const texto = [columnas, ...filas].map((f) => f.map(celda).join(';')).join('\r\n');

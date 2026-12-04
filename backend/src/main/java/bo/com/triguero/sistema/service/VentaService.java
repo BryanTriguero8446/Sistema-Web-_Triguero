@@ -43,9 +43,12 @@ public class VentaService {
     private final JdbcTemplate jdbc;
     private final BitacoraService bitacora;
 
-    public VentaService(JdbcTemplate jdbc, BitacoraService bitacora) {
+    private final ReglasCantidad reglasCantidad;
+
+    public VentaService(JdbcTemplate jdbc, BitacoraService bitacora, ReglasCantidad reglasCantidad) {
         this.jdbc = jdbc;
         this.bitacora = bitacora;
+        this.reglasCantidad = reglasCantidad;
     }
 
     /* ================================ DTOs ================================ */
@@ -261,8 +264,9 @@ public class VentaService {
             if (i.idProducto() == null || i.cantidad() == null || i.cantidad().signum() <= 0) {
                 throw NegocioException.invalido("Cada producto necesita una cantidad mayor a cero");
             }
-            cantidades.merge(i.idProducto(), i.cantidad().setScale(2, RoundingMode.HALF_UP), BigDecimal::add);
+            cantidades.merge(i.idProducto(), i.cantidad(), BigDecimal::add);
         }
+        cantidades.forEach(reglasCantidad::verificar);
         List<Linea> lineas = new ArrayList<>();
         BigDecimal subtotal = CERO;
         for (Map.Entry<Integer, BigDecimal> e : cantidades.entrySet()) {

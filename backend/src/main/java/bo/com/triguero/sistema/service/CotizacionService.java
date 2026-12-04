@@ -209,6 +209,8 @@ public class CotizacionService {
                 if (l.cantidad() == null) {
                     throw NegocioException.invalido("Linea " + n + ": indique la cantidad");
                 }
+                ReglasCantidad.verificar(p.getNombre(), p.getUnidad().getNombre(), p.getUnidad().isFraccionable(),
+                    l.cantidad());
                 d.setCantidad(l.cantidad());
             }
             d.setSubtotal(CalculadoraCotizacion.subtotal(d.getCantidad(), d.getPrecioUnitario()));
