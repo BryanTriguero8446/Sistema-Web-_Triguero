@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import bo.com.triguero.sistema.dto.CotizacionDtos.Pagina;
 import bo.com.triguero.sistema.security.UsuarioActual;
+import bo.com.triguero.sistema.security.UsuarioAutenticado;
 import bo.com.triguero.sistema.service.DespachoService;
 import bo.com.triguero.sistema.service.DespachoService.DespachoFila;
 import bo.com.triguero.sistema.service.DespachoService.PedidoPorDespachar;
@@ -53,13 +54,16 @@ public class OperacionesController {
     private final TercerosService terceros;
     private final ProductoService productos;
     private final DespachoService despachos;
+    private final bo.com.triguero.sistema.service.DespachoPdfService pdfDespacho;
 
     public OperacionesController(TipoCambioService tipoCambio, TercerosService terceros, ProductoService productos,
-                                 DespachoService despachos) {
+                                 DespachoService despachos,
+                                 bo.com.triguero.sistema.service.DespachoPdfService pdfDespacho) {
         this.tipoCambio = tipoCambio;
         this.terceros = terceros;
         this.productos = productos;
         this.despachos = despachos;
+        this.pdfDespacho = pdfDespacho;
     }
 
     /* ------------------------------ tipo de cambio ------------------------------ */
@@ -225,6 +229,29 @@ public class OperacionesController {
     @PreAuthorize("hasAnyRole('ADMINISTRADOR','ASESOR','ALMACEN')")
     public DespachoService.DespachoDetalle detalleDespacho(@PathVariable Integer id) {
         return despachos.detalle(id);
+    }
+
+    /** Orden de despacho en PDF (original para almacen y copia para el chofer) con quien la imprimio. */
+    @GetMapping("/despachos/{id}/pdf")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR','ASESOR','ALMACEN')")
+    public ResponseEntity<byte[]> ordenDespacho(@PathVariable Integer id) {
+        UsuarioAutenticado u = UsuarioActual.obtener();
+        DespachoService.DespachoDetalle d = despachos.detalle(id);
+        String rol = switch (u.rol()) {
+            case "ADMINISTRADOR" -> "Administrador";
+            case "ASESOR" -> "Asesor comercial";
+            case "ALMACEN" -> "Almacén";
+            default -> u.rol();
+        };
+        byte[] pdf = pdfDespacho.generar(d, u.nombre() + " (" + rol + ")",
+            java.time.LocalDateTime.now(java.time.ZoneId.of("America/La_Paz")));
+        despachos.registrarImpresion(id, d.nroPedido(), u);
+        return ResponseEntity.ok()
+            .contentType(org.springframework.http.MediaType.APPLICATION_PDF)
+            .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                org.springframework.http.ContentDisposition.inline()
+                    .filename("orden-despacho-" + d.nroPedido() + ".pdf").build().toString())
+            .body(pdf);
     }
 
     /** Programar y reprogramar: administrador y asesor. El almacen solo registra la salida y la entrega. */

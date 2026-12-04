@@ -1,7 +1,7 @@
 // Despachos: programar y cerrar las entregas de los pedidos validados.
 // Estados: PROGRAMADO → EN_RUTA → ENTREGADO (o CANCELADO). Un pedido tiene a lo
 // sumo un despacho activo; si se cancela, vuelve a la lista "por programar".
-import { api } from '../api/http.js';
+import { api, descargar } from '../api/http.js';
 import { notificar } from '../ui/notificacion.js';
 import { icono } from '../ui/iconos.js';
 import { bs, cantidad, fechaCorta, escapar } from '../ui/formato.js';
@@ -284,7 +284,7 @@ async function verDetalle(area, id) {
         </section>
       </div>
       <footer class="cajon__pie">
-        <button type="button" class="boton boton--sec" id="dp-imprimir">Imprimir hoja de carga</button>
+        <button type="button" class="boton boton--sec" id="dp-imprimir">Imprimir orden de despacho</button>
         <button type="button" class="boton" data-cerrar>Cerrar</button>
       </footer>
     </aside>`;
@@ -297,7 +297,7 @@ async function verDetalle(area, id) {
   };
   document.addEventListener('keydown', esc);
   zona.querySelectorAll('[data-cerrar]').forEach((b) => b.addEventListener('click', cerrar));
-  zona.querySelector('#dp-imprimir').addEventListener('click', () => imprimirHoja(d));
+  zona.querySelector('#dp-imprimir').addEventListener('click', (e) => imprimirOrden(d, e.currentTarget));
   zona.querySelector('.cajon [data-cerrar]').focus();
 }
 
@@ -330,53 +330,23 @@ async function accion(area, x, que, boton) {
   }
 }
 
-/* ---------- hoja de carga imprimible ---------- */
+/* ---------- orden de despacho en PDF ---------- */
 
-// Se arma una hoja aparte en <body> y se imprime solo esa: el panel lateral es
-// fijo y con desplazamiento, y el navegador lo recorta o lo deja en blanco.
-function imprimirHoja(d) {
-  const c = d.cliente;
-  document.querySelector('#hoja-carga')?.remove();
-  const hoja = document.createElement('section');
-  hoja.id = 'hoja-carga';
-  const fila = (etq, v) => (v ? `<tr><th>${etq}</th><td>${escapar(v)}</td></tr>` : '');
-  hoja.innerHTML = `
-    <header class="hoja__cab">
-      <div>
-        <p class="hoja__empresa">Distribuidora Triguero</p>
-        <h1>Hoja de carga</h1>
-      </div>
-      <div class="hoja__nro">
-        <strong>${escapar(d.nroPedido)}</strong>
-        <span>Entrega: ${fechaCorta(d.fechaProgramada)} ${d.fechaProgramada.slice(0, 4)}</span>
-        <span>Estado: ${ESTADOS[d.estado]}</span>
-      </div>
-    </header>
-    <table class="hoja__datos">
-      ${fila('Cliente', c.nombre)}${fila('CI / NIT', c.ciNit)}${fila('Teléfono', c.telefono)}
-      ${fila('Dirección', c.direccion)}${fila('Entregar en', d.destino)}${fila('Vehículo', d.vehiculo)}${fila('Observación', d.observacion)}
-    </table>
-    <table class="hoja__items">
-      <thead><tr><th>#</th><th>Material</th><th>Detalle</th><th class="num">Cantidad</th><th>Unidad</th><th class="chk">Cargado</th></tr></thead>
-      <tbody>
-        ${d.items
-          .map(
-            (i, n) => `<tr><td>${n + 1}</td><td>${escapar(i.descripcion)}${i.codigo ? `<small>${escapar(i.codigo)}</small>` : ''}</td>
-              <td>${escapar(i.detalle || '')}</td><td class="num"><strong>${cantidad(i.cantidad)}</strong></td><td>${escapar(i.unidad || '')}</td><td class="chk">☐</td></tr>`,
-          )
-          .join('')}
-      </tbody>
-    </table>
-    <div class="hoja__firmas">
-      <div><span></span>Despachado por</div>
-      <div><span></span>Recibido conforme (nombre y CI)</div>
-    </div>
-    <p class="hoja__pie">Impreso el ${new Intl.DateTimeFormat('es-BO', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date())}</p>`;
-  document.body.append(hoja);
-  const limpiar = () => {
-    hoja.remove();
-    window.removeEventListener('afterprint', limpiar);
-  };
-  window.addEventListener('afterprint', limpiar);
-  window.print();
+// El servidor genera dos ejemplares (almacén y chofer) con el nombre de quien imprime.
+// La pestaña se abre antes de la consulta para que el navegador no la bloquee.
+async function imprimirOrden(d, boton) {
+  const pestana = window.open('', '_blank');
+  boton.disabled = true;
+  try {
+    const blob = await api.blob(`/despachos/${d.id}/pdf`);
+    const url = URL.createObjectURL(blob);
+    if (pestana) pestana.location.href = url;
+    else await descargar(`/despachos/${d.id}/pdf`, `orden-despacho-${d.nroPedido}.pdf`);
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (e) {
+    pestana?.close();
+    notificar(e.message, 'error');
+  } finally {
+    boton.disabled = false;
+  }
 }

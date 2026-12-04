@@ -167,6 +167,11 @@ public class DespachoService {
             d.destino(), d.vehiculo(), d.observacion(), d.responsable(), d.atrasado(), c.cliente(), items);
     }
 
+    /** Deja constancia en la bitacora de quien imprimio la orden de despacho. */
+    public void registrarImpresion(Integer id, String nroPedido, UsuarioAutenticado autor) {
+        bitacora.registrar(autor.id(), "IMPRIMIR", "despacho", id.longValue(), Map.of("pedido", nroPedido));
+    }
+
     private DespachoFila obtener(Integer id) {
         List<DespachoFila> r = jdbc.query(SELECT + " WHERE d.id_despacho = ?", (rs, i) -> fila(rs),
             CotizacionService.hoy(), id);

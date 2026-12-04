@@ -77,30 +77,3 @@
 .carga__item:first-child { border-top: 0; }
 .carga__cant { font-family: var(--fuente-num); font-size: 1.05rem; font-weight: 500; white-space: nowrap; color: var(--tinta); }
 .carga__cant small { font-size: .75em; color: var(--suave); }
-
-/* ---------- hoja de carga (solo al imprimir) ---------- */
-#hoja-carga { display: none; }
-@media print {
-  @page { size: A4; margin: 14mm; }
-  body:has(#hoja-carga) > :not(#hoja-carga) { display: none !important; }
-  #hoja-carga { display: block; color: #000; font-family: var(--fuente), sans-serif; font-size: 11pt; }
-  .hoja__cab { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #000; padding-bottom: 6pt; margin-bottom: 10pt; }
-  .hoja__empresa { font-size: 10pt; margin: 0; }
-  .hoja__cab h1 { font-size: 18pt; margin: 2pt 0 0; }
-  .hoja__nro { display: flex; flex-direction: column; align-items: flex-end; gap: 2pt; font-size: 10pt; }
-  .hoja__nro strong { font-size: 13pt; font-family: var(--fuente-num), monospace; }
-  .hoja__datos { border-collapse: collapse; margin-bottom: 12pt; }
-  .hoja__datos th { text-align: left; font-weight: 600; padding: 2pt 12pt 2pt 0; white-space: nowrap; vertical-align: top; }
-  .hoja__datos td { padding: 2pt 0; }
-  .hoja__items { width: 100%; border-collapse: collapse; }
-  .hoja__items th, .hoja__items td { border: 1px solid #000; padding: 5pt 6pt; text-align: left; vertical-align: top; }
-  .hoja__items th { background: #eee; font-size: 9.5pt; }
-  .hoja__items small { display: block; font-size: 8.5pt; color: #444; }
-  .hoja__items .num { text-align: right; }
-  .hoja__items .chk { text-align: center; width: 52pt; }
-  .hoja__items td.chk { font-size: 13pt; }
-  .hoja__firmas { display: flex; gap: 40pt; margin-top: 48pt; }
-  .hoja__firmas div { flex: 1; text-align: center; font-size: 10pt; }
-  .hoja__firmas span { display: block; border-top: 1px solid #000; margin-bottom: 4pt; }
-  .hoja__pie { margin-top: 18pt; font-size: 8.5pt; color: #555; }
-}
