@@ -172,7 +172,7 @@ public class ViguetaPdfService {
             h.setBorder(Rectangle.BOTTOM);
             h.setBorderColor(LINEA);
             h.setPadding(6);
-            h.setHorizontalAlignment("SERIE".equals(titulos[i]) ? Element.ALIGN_LEFT : Element.ALIGN_RIGHT);
+            h.setHorizontalAlignment("SERIE".equals(titulos[i]) || "TIPO".equals(titulos[i]) ? Element.ALIGN_LEFT : Element.ALIGN_RIGHT);
             tb.addCell(h);
         }
         return tb;
@@ -183,10 +183,18 @@ public class ViguetaPdfService {
             return;
         }
         doc.add(titulo(nombre));
-        PdfPTable tb = tabla(new float[] {0.8f, 0.8f, 0.8f, 0.8f, 1.2f, 1.3f},
-            "CANTIDAD", "ALTO (m)", "ANCHO (m)", "LARGO (m)", "PRECIO UNIT.", "SUBTOTAL");
+        // Columna TIPO solo si algun item tiene tipo de complemento.
+        boolean conTipo = items.stream().anyMatch(i -> i.complemento() != null);
+        PdfPTable tb = conTipo
+            ? tabla(new float[] {0.8f, 1.5f, 0.8f, 0.8f, 0.8f, 1.2f, 1.3f},
+                "CANTIDAD", "TIPO", "ALTO (m)", "ANCHO (m)", "LARGO (m)", "PRECIO UNIT.", "SUBTOTAL")
+            : tabla(new float[] {0.8f, 0.8f, 0.8f, 0.8f, 1.2f, 1.3f},
+                "CANTIDAD", "ALTO (m)", "ANCHO (m)", "LARGO (m)", "PRECIO UNIT.", "SUBTOTAL");
         for (ItemResultado i : items) {
             tb.addCell(fila(numero(i.cantidad(), "#,##0.##"), Element.ALIGN_RIGHT, F_NORMAL));
+            if (conTipo) {
+                tb.addCell(fila(i.complemento() == null ? "—" : i.complemento(), Element.ALIGN_LEFT, F_NORMAL));
+            }
             tb.addCell(fila(numero(i.alto(), "0.00#"), Element.ALIGN_RIGHT, F_NORMAL));
             tb.addCell(fila(numero(i.ancho(), "0.00#"), Element.ALIGN_RIGHT, F_NORMAL));
             tb.addCell(fila(numero(i.largo(), "0.00#"), Element.ALIGN_RIGHT, F_NORMAL));

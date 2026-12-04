@@ -44,7 +44,18 @@ const texto = (v) => (v === null || v === undefined || Number.isNaN(v) ? '' : St
 /* ---------------- estado ---------------- */
 
 const filaVigueta = () => ({ cantidad: '', medida: '', serie: '', precioMetro: '' });
-const filaBloque = () => ({ cantidad: '', alto: '', ancho: '', largo: '' });
+const filaBloque = () => ({ cantidad: '', alto: '', ancho: '', largo: '', idComplemento: complementoPorDefecto() });
+
+/** Tipo de complemento por defecto: el de menor precio por m³ de la empresa (el catálogo viene ordenado). */
+const complementoPorDefecto = () => String(empresa(vs.idEmpresaPlastoformo)?.complementos?.[0]?.id ?? '');
+
+/** Texto del rango de largo de una serie, o '' si no tiene. */
+const metros2 = (v) => new Intl.NumberFormat('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v));
+const textoRango = (s) => (s && s.rangoMin != null && s.rangoMax != null ? `${metros2(s.rangoMin)} – ${metros2(s.rangoMax)} m` : '');
+
+/** true si la medida está fuera del rango recomendado de la serie. */
+const fueraDeRango = (s, medida) =>
+  !!s && medida > 0 && ((s.rangoMin != null && medida < Number(s.rangoMin)) || (s.rangoMax != null && medida > Number(s.rangoMax)));
 
 function estadoInicial() {
   return {
@@ -114,6 +125,11 @@ export async function vistaViguetas(area, _modulo, usuario) {
   }
   if (!vs.idEmpresaVigueta) vs.idEmpresaVigueta = catalogo.find((e) => e.series.length)?.id ?? null;
   if (!vs.idEmpresaPlastoformo) vs.idEmpresaPlastoformo = catalogo.find((e) => Number(e.precioM3Plastoformo) > 0)?.id ?? null;
+  // Cotización copiada: el tipo de complemento llega por nombre.
+  const tiposPla = empresa(vs.idEmpresaPlastoformo)?.complementos || [];
+  [...vs.plastoformos, ...vs.casetones].forEach((f) => {
+    if (f.idComplemento === undefined) f.idComplemento = String(tiposPla.find((t) => t.nombre === f.complemento)?.id ?? '');
+  });
   pintar(area);
 }
 
@@ -177,7 +193,7 @@ function pintar(area) {
             </label>
           </header>
           <div class="ajustes-admin">
-            <label>Precio por m³
+            <label>${empresa(vs.idEmpresaPlastoformo)?.complementos?.length ? 'Precio general por m³' : 'Precio por m³'}
               <span class="campo-num"><input data-ajuste="precioM3" inputmode="decimal" ${esAdmin ? '' : 'readonly'} value="${texto(vs.ajustes.precioM3)}" placeholder="${dec(empresa(vs.idEmpresaPlastoformo)?.precioM3Plastoformo, 4)}" /><span class="campo-num__sufijo">Bs</span></span>
             </label>
             ${esAdmin ? `<label>Descuento de fábrica<span class="campo-num"><input data-ajuste="descuentoPlastoformo" inputmode="decimal" value="${texto(vs.ajustes.descuentoPlastoformo)}" placeholder="${dec(empresa(vs.idEmpresaPlastoformo)?.descuentoPlastoformo * 100)}" /><span class="campo-num__sufijo">%</span></span></label>` : ''}
@@ -261,6 +277,11 @@ function pintar(area) {
     vs.idEmpresaPlastoformo = Number(e.target.value);
     vs.ajustes.precioM3 = '';
     vs.ajustes.descuentoPlastoformo = '';
+    const tipos = (empresa(vs.idEmpresaPlastoformo)?.complementos || []).map((t) => String(t.id));
+    [...vs.plastoformos, ...vs.casetones].forEach((f) => {
+      if (f.idComplemento && !tipos.includes(f.idComplemento)) f.idComplemento = complementoPorDefecto();
+      else if (!f.idComplemento && tipos.length) f.idComplemento = complementoPorDefecto();
+    });
     pintar(area);
   });
   cuerpo.querySelectorAll('[data-agregar]').forEach((b) =>
@@ -305,10 +326,11 @@ function pintar(area) {
 }
 
 function tablaBloques(lista) {
+  const conTipo = !!empresa(vs.idEmpresaPlastoformo)?.complementos?.length;
   return `
     <div class="tabla-env tabla-env--form">
       <table class="tabla tabla--form">
-        <thead><tr><th>Cantidad</th><th>Alto (m)</th><th>Ancho (m)</th><th>Largo (m)</th><th class="num">Precio unit.</th><th class="num">Subtotal</th><th></th></tr></thead>
+        <thead><tr><th>Cantidad</th>${conTipo ? '<th>Tipo</th>' : ''}<th>Alto (m)</th><th>Ancho (m)</th><th>Largo (m)</th><th class="num">Precio unit.</th><th class="num">Subtotal</th><th></th></tr></thead>
         <tbody id="filas-${lista}"></tbody>
       </table>
     </div>`;
@@ -325,12 +347,15 @@ function pintarFilas(cuerpo) {
           (f, i) => `
       <tr data-lista="viguetas" data-i="${i}">
         <td><input class="in-num" data-campo="cantidad" inputmode="decimal" value="${texto(f.cantidad)}" aria-label="Cantidad de viguetas" /></td>
-        <td><input class="in-num" data-campo="medida" inputmode="decimal" value="${texto(f.medida)}" aria-label="Medida en metros" /></td>
+        <td>
+          <input class="in-num" data-campo="medida" inputmode="decimal" value="${texto(f.medida)}" aria-label="Medida en metros" />
+          <small class="aviso-rango" data-rango hidden></small>
+        </td>
         <td class="num" data-out="metros">—</td>
         <td>
           <select data-campo="serie" aria-label="Serie">
             <option value="">Serie…</option>
-            ${series.map((s) => `<option value="${escapar(s.serie)}" ${s.serie === f.serie ? 'selected' : ''}>${escapar(s.serie)}</option>`).join('')}
+            ${series.map((s) => `<option value="${escapar(s.serie)}" ${s.serie === f.serie ? 'selected' : ''}>${escapar(s.serie)}${textoRango(s) ? ` · ${textoRango(s)}` : ''}</option>`).join('')}
           </select>
         </td>
         <td class="num">
@@ -345,6 +370,8 @@ function pintarFilas(cuerpo) {
         .join('')
     : '<tr><td colspan="7" class="suave celda-vacia">Sin viguetas.</td></tr>';
 
+  const tipos = empresa(vs.idEmpresaPlastoformo)?.complementos || [];
+  const empPla = empresa(vs.idEmpresaPlastoformo);
   for (const lista of ['plastoformos', 'casetones']) {
     cuerpo.querySelector(`#filas-${lista}`).innerHTML = vs[lista].length
       ? vs[lista]
@@ -352,6 +379,16 @@ function pintarFilas(cuerpo) {
             (f, i) => `
         <tr data-lista="${lista}" data-i="${i}">
           <td><input class="in-num" data-campo="cantidad" inputmode="decimal" value="${texto(f.cantidad)}" aria-label="Cantidad" /></td>
+          ${
+            tipos.length
+              ? `<td>
+            <select data-campo="idComplemento" aria-label="Tipo de complemento">
+              ${tipos.map((t) => `<option value="${t.id}" ${String(t.id) === String(f.idComplemento) ? 'selected' : ''}>${escapar(t.nombre)} · Bs ${dec(t.precioM3)}/m³</option>`).join('')}
+              <option value="" ${f.idComplemento ? '' : 'selected'}>Precio general · Bs ${dec(empPla?.precioM3Plastoformo)}/m³</option>
+            </select>
+          </td>`
+              : ''
+          }
           <td><input class="in-num" data-campo="alto" inputmode="decimal" value="${texto(f.alto)}" aria-label="Alto en metros" /></td>
           <td><input class="in-num" data-campo="ancho" inputmode="decimal" value="${texto(f.ancho)}" aria-label="Ancho en metros" /></td>
           <td><input class="in-num" data-campo="largo" inputmode="decimal" value="${texto(f.largo)}" aria-label="Largo en metros" /></td>
@@ -361,7 +398,7 @@ function pintarFilas(cuerpo) {
         </tr>`,
           )
           .join('')
-      : `<tr><td colspan="7" class="suave celda-vacia">Sin ${lista === 'plastoformos' ? 'plastoformo' : 'casetones'}.</td></tr>`;
+      : `<tr><td colspan="${tipos.length ? 8 : 7}" class="suave celda-vacia">Sin ${lista === 'plastoformos' ? 'plastoformo' : 'casetones'}.</td></tr>`;
   }
 
   cuerpo.querySelectorAll('tr[data-lista]').forEach((tr) => {
@@ -377,15 +414,30 @@ function pintarFilas(cuerpo) {
           p.value = '';
           p.placeholder = dec(empresa(vs.idEmpresaVigueta)?.series.find((s) => s.serie === inp.value)?.precioMetro) || '—';
         }
+        if (tr.dataset.lista === 'viguetas') avisoRango(tr, fila);
         programarCalculo(cuerpo);
       });
     });
+    if (tr.dataset.lista === 'viguetas') avisoRango(tr, fila);
     tr.querySelector('[data-quitar]').addEventListener('click', () => {
       vs[tr.dataset.lista].splice(Number(tr.dataset.i), 1);
       pintarFilas(cuerpo);
       programarCalculo(cuerpo, 0);
     });
   });
+}
+
+/** Aviso (no bloquea) cuando la medida sale del rango de largo recomendado de la serie. */
+function avisoRango(tr, fila) {
+  const aviso = tr.querySelector('[data-rango]');
+  const inp = tr.querySelector('[data-campo="medida"]');
+  if (!aviso) return;
+  const serie = empresa(vs.idEmpresaVigueta)?.series.find((s) => s.serie === fila.serie);
+  const fuera = fueraDeRango(serie, num(fila.medida));
+  aviso.hidden = !fuera;
+  aviso.textContent = fuera ? `Fuera de rango (${textoRango(serie)})` : '';
+  inp.classList.toggle('in-fuera', fuera);
+  inp.title = fuera ? `La serie ${serie.serie} se fabrica de ${textoRango(serie)}` : '';
 }
 
 /* ---------------- solicitud y cálculo ---------------- */
@@ -413,6 +465,7 @@ function solicitud() {
     vs[lista].flatMap((f, i) => {
       const v = { cantidad: num(f.cantidad), alto: num(f.alto), ancho: num(f.ancho), largo: num(f.largo) };
       if (Object.values(v).every((x) => x > 0)) {
+        if (f.idComplemento) v.idComplemento = Number(f.idComplemento);
         mapa.push([lista, i]);
         return [v];
       }
@@ -503,7 +556,7 @@ function mostrarCalculo(cuerpo) {
     const desc = (it) =>
       it.tipo === 'VIGUETA'
         ? `${dec(it.cantidad)} × ${dec(it.medida)} m · ${escapar(it.serie)}`
-        : `${dec(it.cantidad)} u · ${dec(it.alto, 3)} × ${dec(it.ancho, 3)} × ${dec(it.largo, 3)} m`;
+        : `${dec(it.cantidad)} u · ${it.complemento ? `${escapar(it.complemento)} · ` : ''}${dec(it.alto, 3)} × ${dec(it.ancho, 3)} × ${dec(it.largo, 3)} m`;
     pr.innerHTML = `
       <div class="tabla-env">
         <table class="tabla tabla--prorrateo">
@@ -685,14 +738,14 @@ function abrirPrecios(area) {
             <h3>${escapar(e.nombre)}</h3>
             <div class="precios-emp__param">
               <label>Desc. viguetas<span class="campo-num"><input data-p="descuentoVigueta" inputmode="decimal" ${ro} value="${texto(r2(e.descuentoVigueta * 100))}" /><span class="campo-num__sufijo">%</span></span></label>
-              <label>Precio m³ plastoformo<span class="campo-num"><input data-p="precioM3Plastoformo" inputmode="decimal" ${ro} value="${texto(e.precioM3Plastoformo)}" /><span class="campo-num__sufijo">Bs</span></span></label>
+              <label>${e.complementos?.length ? 'Precio general m³' : 'Precio m³ plastoformo'}<span class="campo-num"><input data-p="precioM3Plastoformo" inputmode="decimal" ${ro} value="${texto(e.precioM3Plastoformo)}" /><span class="campo-num__sufijo">Bs</span></span></label>
               <label>Desc. plastoformo<span class="campo-num"><input data-p="descuentoPlastoformo" inputmode="decimal" ${ro} value="${texto(r2(e.descuentoPlastoformo * 100))}" /><span class="campo-num__sufijo">%</span></span></label>
               ${esAdmin ? '<button type="button" class="boton boton--sm" data-guardar-emp>Guardar</button>' : ''}
             </div>
             ${
               e.series.length
                 ? `<table class="tabla tabla--compacta">
-                    <thead><tr><th>Serie</th><th>Aceros</th><th class="num">Precio / m</th>${esAdmin ? '<th></th>' : ''}</tr></thead>
+                    <thead><tr><th>Serie</th><th>Aceros</th>${e.series.some((s) => textoRango(s)) ? '<th>Rango</th>' : ''}<th class="num">Precio / m</th>${esAdmin ? '<th></th>' : ''}</tr></thead>
                     <tbody>
                       ${e.series
                         .map(
@@ -700,6 +753,7 @@ function abrirPrecios(area) {
                         <tr data-serie="${s.id}">
                           <th scope="row">${escapar(s.serie)}</th>
                           <td class="suave">${s.aceros ?? '—'}</td>
+                          ${e.series.some((x) => textoRango(x)) ? `<td class="suave">${textoRango(s) || '—'}</td>` : ''}
                           <td class="num"><input class="in-num" data-s="precioMetro" inputmode="decimal" ${ro} value="${texto(s.precioMetro)}" aria-label="Precio por metro ${escapar(s.serie)}" /></td>
                           ${esAdmin ? '<td><button type="button" class="boton boton--sec boton--sm" data-guardar-serie>Guardar</button></td>' : ''}
                         </tr>`,
@@ -708,6 +762,27 @@ function abrirPrecios(area) {
                     </tbody>
                   </table>`
                 : '<p class="suave">Sin series de viguetas registradas.</p>'
+            }
+            ${
+              e.complementos?.length
+                ? `<table class="tabla tabla--compacta">
+                    <thead><tr><th>Complemento</th><th class="num">Precio / m³</th><th class="num">Descuento</th><th class="num">Con descuento</th>${esAdmin ? '<th></th>' : ''}</tr></thead>
+                    <tbody>
+                      ${e.complementos
+                        .map(
+                          (t) => `
+                        <tr data-complemento="${t.id}">
+                          <th scope="row">${escapar(t.nombre)}</th>
+                          <td class="num"><input class="in-num" data-c="precioM3" inputmode="decimal" ${ro} value="${texto(t.precioM3)}" aria-label="Precio por m³ ${escapar(t.nombre)}" /></td>
+                          <td class="num"><span class="campo-num"><input class="in-num" data-c="descuento" inputmode="decimal" ${ro} value="${texto(Math.round(t.descuento * 1e6) / 1e4)}" aria-label="Descuento ${escapar(t.nombre)}" /><span class="campo-num__sufijo">%</span></span></td>
+                          <td class="num suave">${bs(t.precioM3 * (1 - t.descuento))}</td>
+                          ${esAdmin ? '<td><button type="button" class="boton boton--sec boton--sm" data-guardar-complemento>Guardar</button></td>' : ''}
+                        </tr>`,
+                        )
+                        .join('')}
+                    </tbody>
+                  </table>`
+                : ''
             }
           </section>`,
           )
@@ -743,6 +818,25 @@ function abrirPrecios(area) {
         await api.put(`/viguetas/empresas/${sec.dataset.emp}`, datos);
         catalogo = await api.get('/viguetas/catalogo');
         notificar('Precios de la empresa actualizados');
+        pintar(area);
+      } catch (e) {
+        notificar(e.message, 'error');
+      }
+    }),
+  );
+  capa.querySelectorAll('[data-guardar-complemento]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      const tr = b.closest('[data-complemento]');
+      const precioM3 = num(tr.querySelector('[data-c="precioM3"]').value);
+      const descuento = num(tr.querySelector('[data-c="descuento"]').value) / 100;
+      if (!(precioM3 > 0) || Number.isNaN(descuento) || descuento < 0 || descuento > 1) {
+        notificar('Revise los valores: precio mayor que cero y descuento entre 0 y 100 %', 'error');
+        return;
+      }
+      try {
+        await api.put(`/viguetas/complementos/${tr.dataset.complemento}`, { precioM3, descuento });
+        catalogo = await api.get('/viguetas/catalogo');
+        notificar(`Precio de ${tr.querySelector('th').textContent} actualizado`);
         pintar(area);
       } catch (e) {
         notificar(e.message, 'error');

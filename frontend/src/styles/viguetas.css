@@ -105,3 +105,8 @@ textarea:focus { outline: none; border-color: var(--acento); box-shadow: 0 0 0 3
 }
 
 .tramos--sin-margen { margin-bottom: 0; }
+
+/* Rango de largo de la serie (aviso, no bloquea) */
+.in-fuera { border-color: var(--alerta); background: color-mix(in srgb, var(--alerta) 8%, transparent); }
+.aviso-rango { display: block; margin-top: .2rem; color: var(--alerta); font-size: .72rem; font-weight: 500; white-space: nowrap; }
+.tabla--form select[data-campo="idComplemento"] { min-width: 12.5rem; }

@@ -19,6 +19,8 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import bo.com.triguero.sistema.dto.CatalogoDtos.ClienteResumen;
+import bo.com.triguero.sistema.dto.ViguetaDtos.ComplementoActualizar;
+import bo.com.triguero.sistema.dto.ViguetaDtos.ComplementoDto;
 import bo.com.triguero.sistema.dto.ViguetaDtos.EmpresaActualizar;
 import bo.com.triguero.sistema.dto.ViguetaDtos.EmpresaDto;
 import bo.com.triguero.sistema.dto.ViguetaDtos.ItemBloque;
@@ -93,19 +95,55 @@ public class ViguetaService {
         BigDecimal recargo = bo.com.triguero.sistema.security.Roles.esVendedor(u) ? RECARGO_VENDEDOR : BigDecimal.ZERO;
         Map<Integer, List<SerieDto>> series = new HashMap<>();
         jdbc.query("""
-                SELECT id_serie, id_empresa, serie, precio_metro, aceros
-                  FROM triguero.serie_vigueta WHERE activo ORDER BY id_empresa, precio_metro, serie
+                SELECT id_serie, id_empresa, serie, precio_metro, aceros, rango_min, rango_max
+                  FROM triguero.serie_vigueta WHERE activo ORDER BY id_empresa, serie
                 """, rs -> {
             series.computeIfAbsent(rs.getInt(2), k -> new ArrayList<>())
                 .add(new SerieDto(rs.getInt(1), rs.getString(3), precioMetroPara(rs.getBigDecimal(4), u),
-                    (Short) rs.getObject(5, Short.class)));
+                    (Short) rs.getObject(5, Short.class), rs.getBigDecimal(6), rs.getBigDecimal(7)));
+        });
+        Map<Integer, List<ComplementoDto>> complementos = new HashMap<>();
+        jdbc.query("""
+                SELECT id_complemento, id_empresa, nombre, precio_m3, descuento
+                  FROM triguero.complemento_prefabricado WHERE activo ORDER BY id_empresa, precio_m3, nombre
+                """, rs -> {
+            complementos.computeIfAbsent(rs.getInt(2), k -> new ArrayList<>())
+                .add(new ComplementoDto(rs.getInt(1), rs.getString(3), rs.getBigDecimal(4), rs.getBigDecimal(5)));
         });
         return jdbc.query("""
                 SELECT id_empresa, nombre, descuento_vigueta, precio_m3_plastoformo, descuento_plastoformo
                   FROM triguero.empresa_prefabricado WHERE activo ORDER BY id_empresa
                 """,
             (rs, i) -> new EmpresaDto(rs.getInt(1), rs.getString(2), rs.getBigDecimal(3), rs.getBigDecimal(4),
-                rs.getBigDecimal(5), series.getOrDefault(rs.getInt(1), List.of()), recargo));
+                rs.getBigDecimal(5), series.getOrDefault(rs.getInt(1), List.of()),
+                complementos.getOrDefault(rs.getInt(1), List.of()), recargo));
+    }
+
+    /** Complementos activos de una empresa, por id. */
+    private Map<Integer, ComplementoDto> complementosDe(Integer idEmpresa) {
+        Map<Integer, ComplementoDto> r = new HashMap<>();
+        jdbc.query("""
+                SELECT id_complemento, nombre, precio_m3, descuento
+                  FROM triguero.complemento_prefabricado WHERE id_empresa = ? AND activo
+                """, rs -> {
+            r.put(rs.getInt(1), new ComplementoDto(rs.getInt(1), rs.getString(2), rs.getBigDecimal(3),
+                rs.getBigDecimal(4)));
+        }, idEmpresa);
+        return r;
+    }
+
+    @Transactional
+    public void actualizarComplemento(Integer id, ComplementoActualizar a, UsuarioAutenticado autor) {
+        List<Map<String, Object>> ant = jdbc.queryForList(
+            "SELECT precio_m3, descuento FROM triguero.complemento_prefabricado WHERE id_complemento = ?", id);
+        if (ant.isEmpty()) {
+            throw NegocioException.noEncontrado("Complemento");
+        }
+        jdbc.update("UPDATE triguero.complemento_prefabricado SET precio_m3 = ?, descuento = ? WHERE id_complemento = ?",
+            a.precioM3(), a.descuento(), id);
+        bitacora.registrar(autor.id(), "MODIFICAR", "complemento_prefabricado", id.longValue(), Map.of(
+            "anterior", Map.of("precioM3", ant.get(0).get("precio_m3"), "descuento", ant.get(0).get("descuento")),
+            "nuevo", Map.of("precioM3", a.precioM3(), "descuento", a.descuento())));
     }
 
     private Empresa empresa(Integer id) {
@@ -164,7 +202,7 @@ public class ViguetaService {
             """, Integer.class, n.idEmpresa(), serie, n.precioMetro(), n.aceros());
         bitacora.registrar(autor.id(), "CREAR", "serie_vigueta", id.longValue(),
             Map.of("serie", serie, "precioMetro", n.precioMetro()));
-        return new SerieDto(id, serie, n.precioMetro(), n.aceros());
+        return new SerieDto(id, serie, n.precioMetro(), n.aceros(), null, null);
     }
 
     /* =========================== calculo =========================== */
@@ -172,7 +210,8 @@ public class ViguetaService {
     /** Datos resueltos de una solicitud: precios de catalogo o ajustados por el administrador. */
     private record Preparado(Empresa empVig, Empresa empPla, BigDecimal descVig, BigDecimal descPla, BigDecimal m3,
                              BigDecimal costoOverol, int overoles, BigDecimal grua, BigDecimal otros,
-                             List<TramoResultado> tramos, BigDecimal transporte, Resultado resultado) {
+                             List<TramoResultado> tramos, BigDecimal transporte, Resultado resultado,
+                             List<String> complementos) {
     }
 
     private static BigDecimal cero(BigDecimal v) {
@@ -215,6 +254,7 @@ public class ViguetaService {
         Empresa empPla = null;
         BigDecimal descPla = BigDecimal.ZERO;
         BigDecimal m3 = BigDecimal.ZERO;
+        Map<Integer, ComplementoDto> tipos = Map.of();
         if (!plas.isEmpty() || !cass.isEmpty()) {
             if (s.idEmpresaPlastoformo() == null) {
                 throw NegocioException.invalido("Seleccione la empresa del plastoformo y casetones");
@@ -222,12 +262,16 @@ public class ViguetaService {
             empPla = empresa(s.idEmpresaPlastoformo());
             descPla = ajuste(s.descuentoPlastoformo(), empPla.descPla(), admin);
             m3 = ajuste(s.precioM3(), empPla.m3(), admin);
-            if (m3.signum() <= 0) {
+            tipos = complementosDe(empPla.id());
+            boolean usaGeneral = java.util.stream.Stream.concat(plas.stream(), cass.stream())
+                .anyMatch(b -> b.idComplemento() == null);
+            if (usaGeneral && m3.signum() <= 0) {
                 throw NegocioException.conflicto(empPla.nombre() + " no tiene precio por m3 de plastoformo");
             }
         }
 
         List<Entrada> entradas = new ArrayList<>();
+        List<String> nombresComplemento = new ArrayList<>();
         int n = 0;
         for (ItemVigueta v : vigs) {
             n++;
@@ -240,14 +284,13 @@ public class ViguetaService {
             precio = ajuste(v.precioMetro(), precio, admin);
             entradas.add(new Entrada(CalculadoraVigueta.VIGUETA, serie, v.cantidad(), v.medida(), null, null, null,
                 precio, descVig, aceros.get(serie)));
+            nombresComplemento.add(null);
         }
         for (ItemBloque b : plas) {
-            entradas.add(new Entrada(CalculadoraVigueta.PLASTOFORMO, null, b.cantidad(), null, b.alto(), b.ancho(),
-                b.largo(), m3, descPla, null));
+            agregarBloque(entradas, nombresComplemento, CalculadoraVigueta.PLASTOFORMO, b, tipos, empPla, m3, descPla);
         }
         for (ItemBloque b : cass) {
-            entradas.add(new Entrada(CalculadoraVigueta.CASETON, null, b.cantidad(), null, b.alto(), b.ancho(),
-                b.largo(), m3, descPla, null));
+            agregarBloque(entradas, nombresComplemento, CalculadoraVigueta.CASETON, b, tipos, empPla, m3, descPla);
         }
         if (entradas.isEmpty()) {
             throw NegocioException.invalido("Agregue al menos una vigueta, plastoformo o caseton");
@@ -265,17 +308,42 @@ public class ViguetaService {
 
         Resultado r = CalculadoraVigueta.calcular(entradas, gastos);
         return new Preparado(empVig, empPla, descVig, descPla, m3, costoOverol, overoles, grua, otros, tramos,
-            transporte, r);
+            transporte, r, nombresComplemento);
+    }
+
+    /**
+     * Plastoformo o caseton: con tipo de complemento usa su precio por m3 y su
+     * descuento; sin tipo, el precio general de la empresa (ajustable por el administrador).
+     */
+    private static void agregarBloque(List<Entrada> entradas, List<String> nombres, String tipo, ItemBloque b,
+                                      Map<Integer, ComplementoDto> tipos, Empresa emp, BigDecimal m3,
+                                      BigDecimal descPla) {
+        BigDecimal precio = m3;
+        BigDecimal desc = descPla;
+        String nombre = null;
+        if (b.idComplemento() != null) {
+            ComplementoDto c = tipos.get(b.idComplemento());
+            if (c == null) {
+                throw NegocioException.invalido("El tipo de complemento no existe para " + emp.nombre());
+            }
+            precio = c.precioM3();
+            desc = c.descuento();
+            nombre = c.nombre();
+        }
+        entradas.add(new Entrada(tipo, null, b.cantidad(), null, b.alto(), b.ancho(), b.largo(), precio, desc, null));
+        nombres.add(nombre);
     }
 
     private static ViguetaCalculo aDto(Preparado p, boolean admin) {
         List<ItemResultado> items = new ArrayList<>();
-        for (Item i : p.resultado().items()) {
+        List<Item> lista = p.resultado().items();
+        for (int k = 0; k < lista.size(); k++) {
+            Item i = lista.get(k);
             Entrada e = i.entrada();
             items.add(new ItemResultado(e.tipo(), e.serie(), e.cantidad(), e.medida(), e.alto(), e.ancho(), e.largo(),
                 i.metros(), i.precioUnitario(), i.subtotalLista(), admin ? e.descuento() : null,
                 admin ? i.subtotalFabrica() : null, i.participacion(), i.incremento(), i.subtotalFinal(),
-                i.precioUnitarioFinal(), e.aceros()));
+                i.precioUnitarioFinal(), e.aceros(), p.complementos().get(k)));
         }
         Resultado r = p.resultado();
         BigDecimal costoOveroles = CalculadoraVigueta.m2(p.costoOverol().multiply(BigDecimal.valueOf(p.overoles())));
@@ -393,17 +461,18 @@ public class ViguetaService {
             p.grua(), p.otros(), r.ganancia(),
             s.observacion() == null || s.observacion().isBlank() ? null : s.observacion().trim());
 
-        for (Item i : r.items()) {
+        for (int k = 0; k < r.items().size(); k++) {
+            Item i = r.items().get(k);
             Entrada e = i.entrada();
             jdbc.update("""
                 INSERT INTO triguero.detalle_cotizacion_vigueta
                     (id_cotizacion, tipo_item, serie, cantidad, medida, alto, ancho, largo, metros_lineales,
                      precio_unitario, subtotal_lista, descuento, subtotal_fabrica, incremento, subtotal_final,
-                     precio_unitario_final, aceros)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     precio_unitario_final, aceros, complemento)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, idCotizacion, e.tipo(), e.serie(), e.cantidad(), e.medida(), e.alto(), e.ancho(), e.largo(),
                 i.metros(), i.precioUnitario(), i.subtotalLista(), e.descuento(), i.subtotalFabrica(), i.incremento(),
-                i.subtotalFinal(), i.precioUnitarioFinal(), e.aceros());
+                i.subtotalFinal(), i.precioUnitarioFinal(), e.aceros(), p.complementos().get(k));
         }
     }
 
@@ -465,21 +534,21 @@ public class ViguetaService {
         List<ItemResultado> items = jdbc.query("""
             SELECT tipo_item, serie, cantidad, medida, alto, ancho, largo, metros_lineales, precio_unitario,
                    subtotal_lista, descuento, subtotal_fabrica, incremento, subtotal_final, precio_unitario_final,
-                   aceros
+                   aceros, complemento
               FROM triguero.detalle_cotizacion_vigueta WHERE id_cotizacion = ?
              ORDER BY CASE tipo_item WHEN 'VIGUETA' THEN 1 WHEN 'PLASTOFORMO' THEN 2 ELSE 3 END, id_detalle
             """, (rs, i) -> new ItemResultado(rs.getString(1), rs.getString(2), rs.getBigDecimal(3),
             rs.getBigDecimal(4), rs.getBigDecimal(5), rs.getBigDecimal(6), rs.getBigDecimal(7), rs.getBigDecimal(8),
             rs.getBigDecimal(9), rs.getBigDecimal(10), admin ? rs.getBigDecimal(11) : null,
             admin ? rs.getBigDecimal(12) : null, null, rs.getBigDecimal(13), rs.getBigDecimal(14),
-            rs.getBigDecimal(15), (Short) rs.getObject(16, Short.class)), id);
+            rs.getBigDecimal(15), (Short) rs.getObject(16, Short.class), rs.getString(17)), id);
         BigDecimal lista = items.stream().map(ItemResultado::subtotalLista).reduce(BigDecimal.ZERO, BigDecimal::add);
         List<ItemResultado> conParticipacion = items.stream().map(it -> new ItemResultado(it.tipo(), it.serie(),
             it.cantidad(), it.medida(), it.alto(), it.ancho(), it.largo(), it.metrosLineales(), it.precioUnitario(),
             it.subtotalLista(), it.descuento(), it.subtotalFabrica(),
             lista.signum() == 0 ? BigDecimal.ZERO
                 : it.subtotalLista().multiply(new BigDecimal("100")).divide(lista, 2, java.math.RoundingMode.HALF_UP),
-            it.incremento(), it.subtotalFinal(), it.precioUnitarioFinal(), it.aceros())).toList();
+            it.incremento(), it.subtotalFinal(), it.precioUnitarioFinal(), it.aceros(), it.complemento())).toList();
         d.calculo().items().addAll(conParticipacion);
         return d;
     }

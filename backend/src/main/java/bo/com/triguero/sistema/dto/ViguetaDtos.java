@@ -24,12 +24,23 @@ public final class ViguetaDtos {
 
     /* ----------------------------- catalogo ----------------------------- */
 
-    public record SerieDto(Integer id, String serie, BigDecimal precioMetro, Short aceros) {
+    /** rangoMin / rangoMax: largo recomendado por la fabrica (null = sin rango). */
+    public record SerieDto(Integer id, String serie, BigDecimal precioMetro, Short aceros, BigDecimal rangoMin,
+                           BigDecimal rangoMax) {
+    }
+
+    /** Tipo de complemento (plastoformo / caseton) con su precio por m3 y descuento de fabrica. */
+    public record ComplementoDto(Integer id, String nombre, BigDecimal precioM3, BigDecimal descuento) {
     }
 
     /** recargo: 0,05 cuando quien consulta es VENDEDOR (los precios por metro ya lo incluyen). */
     public record EmpresaDto(Integer id, String nombre, BigDecimal descuentoVigueta, BigDecimal precioM3Plastoformo,
-                             BigDecimal descuentoPlastoformo, List<SerieDto> series, BigDecimal recargo) {
+                             BigDecimal descuentoPlastoformo, List<SerieDto> series,
+                             List<ComplementoDto> complementos, BigDecimal recargo) {
+    }
+
+    public record ComplementoActualizar(@NotNull @DecimalMin("0.01") @DecimalMax("99999") BigDecimal precioM3,
+                                        @NotNull @DecimalMin("0") @DecimalMax("1") BigDecimal descuento) {
     }
 
     public record EmpresaActualizar(
@@ -61,7 +72,9 @@ public final class ViguetaDtos {
         @NotNull @DecimalMin("0.01") @DecimalMax("99999") BigDecimal cantidad,
         @NotNull @DecimalMin("0.001") @DecimalMax("99") BigDecimal alto,
         @NotNull @DecimalMin("0.001") @DecimalMax("99") BigDecimal ancho,
-        @NotNull @DecimalMin("0.001") @DecimalMax("99") BigDecimal largo) {
+        @NotNull @DecimalMin("0.001") @DecimalMax("99") BigDecimal largo,
+        /** Tipo de complemento de la empresa; null = precio general por m3 de la empresa. */
+        Integer idComplemento) {
     }
 
     /** Tramo de transporte: monto MANUAL o CALCULADO por km, combustible y mantenimiento. */
@@ -103,7 +116,7 @@ public final class ViguetaDtos {
         String tipo, String serie, BigDecimal cantidad, BigDecimal medida, BigDecimal alto, BigDecimal ancho,
         BigDecimal largo, BigDecimal metrosLineales, BigDecimal precioUnitario, BigDecimal subtotalLista,
         BigDecimal descuento, BigDecimal subtotalFabrica, BigDecimal participacion, BigDecimal incremento,
-        BigDecimal subtotalFinal, BigDecimal precioUnitarioFinal, Short aceros) {
+        BigDecimal subtotalFinal, BigDecimal precioUnitarioFinal, Short aceros, String complemento) {
     }
 
     public record TramoResultado(String modo, String descripcion, BigDecimal monto, BigDecimal km,

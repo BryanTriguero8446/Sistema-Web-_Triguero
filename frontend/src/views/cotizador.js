@@ -930,7 +930,7 @@ async function abrirDetalleVigueta(cuerpo, mostrar, id, fila) {
   const desc = (it) =>
     it.tipo === 'VIGUETA'
       ? `${fmtCant(it.cantidad)} × ${decimal(it.medida, 2)} m · ${escapar(it.serie)}`
-      : `${fmtCant(it.cantidad)} u · ${decimal(it.alto, 3)} × ${decimal(it.ancho, 3)} × ${decimal(it.largo, 3)} m`;
+      : `${fmtCant(it.cantidad)} u · ${it.complemento ? `${escapar(it.complemento)} · ` : ''}${decimal(it.alto, 3)} × ${decimal(it.ancho, 3)} × ${decimal(it.largo, 3)} m`;
   const gasto = (t, v) => (Number(v) > 0 ? `<div><dt>${t}</dt><dd>${bs(v)}</dd></div>` : '');
 
   zona.innerHTML = `
@@ -1031,7 +1031,7 @@ async function abrirDetalleVigueta(cuerpo, mostrar, id, fila) {
     const bloques = (tipo) =>
       k.items
         .filter((i) => i.tipo === tipo)
-        .map((i) => ({ cantidad: t(i.cantidad), alto: t(i.alto), ancho: t(i.ancho), largo: t(i.largo) }));
+        .map((i) => ({ cantidad: t(i.cantidad), alto: t(i.alto), ancho: t(i.ancho), largo: t(i.largo), complemento: i.complemento }));
     navegacion.borradorVigueta = {
       modificando: modificar ? { id: c.id, nro: c.nroCotizacion } : null,
       cliente: c.cliente,

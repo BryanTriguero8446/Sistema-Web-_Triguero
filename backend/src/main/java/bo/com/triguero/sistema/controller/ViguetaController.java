@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import bo.com.triguero.sistema.dto.ViguetaDtos.ComplementoActualizar;
 import bo.com.triguero.sistema.dto.ViguetaDtos.EmpresaActualizar;
 import bo.com.triguero.sistema.dto.ViguetaDtos.EmpresaDto;
 import bo.com.triguero.sistema.dto.ViguetaDtos.SerieActualizar;
@@ -54,6 +55,14 @@ public class ViguetaController {
     @PreAuthorize("hasRole('ADMINISTRADOR')")
     public ResponseEntity<Void> actualizarSerie(@PathVariable Integer id, @Valid @RequestBody SerieActualizar a) {
         servicio.actualizarSerie(id, a, UsuarioActual.obtener());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PutMapping("/viguetas/complementos/{id}")
+    @PreAuthorize("hasRole('ADMINISTRADOR')")
+    public ResponseEntity<Void> actualizarComplemento(@PathVariable Integer id,
+                                                      @Valid @RequestBody ComplementoActualizar a) {
+        servicio.actualizarComplemento(id, a, UsuarioActual.obtener());
         return ResponseEntity.noContent().build();
     }
 

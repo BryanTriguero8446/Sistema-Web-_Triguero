@@ -517,11 +517,30 @@ CREATE TABLE serie_vigueta (
     serie           VARCHAR(20)     NOT NULL,
     precio_metro    NUMERIC(12,2)   NOT NULL,
     aceros          SMALLINT,
+    rango_min       NUMERIC(5,2),
+    rango_max       NUMERIC(5,2),
     activo          BOOLEAN         NOT NULL DEFAULT TRUE,
     CONSTRAINT ux_serie_empresa UNIQUE (id_empresa, serie),
-    CONSTRAINT ck_serie_precio  CHECK (precio_metro > 0)
+    CONSTRAINT ck_serie_precio  CHECK (precio_metro > 0),
+    CONSTRAINT ck_serie_rango   CHECK (rango_min IS NULL OR rango_max IS NULL OR rango_min <= rango_max)
 );
 COMMENT ON TABLE serie_vigueta IS 'Precio de lista por metro lineal de cada serie de vigueta.';
+COMMENT ON COLUMN serie_vigueta.rango_min IS 'Largo minimo recomendado por la fabrica (m); NULL = sin rango.';
+COMMENT ON COLUMN serie_vigueta.rango_max IS 'Largo maximo recomendado por la fabrica (m); NULL = sin rango.';
+
+-- 26.1 complemento_prefabricado
+CREATE TABLE complemento_prefabricado (
+    id_complemento  SERIAL          PRIMARY KEY,
+    id_empresa      INTEGER         NOT NULL REFERENCES empresa_prefabricado (id_empresa),
+    nombre          VARCHAR(30)     NOT NULL,
+    precio_m3       NUMERIC(12,4)   NOT NULL,
+    descuento       NUMERIC(7,6)    NOT NULL DEFAULT 0,
+    activo          BOOLEAN         NOT NULL DEFAULT TRUE,
+    CONSTRAINT ux_complemento_empresa UNIQUE (id_empresa, nombre),
+    CONSTRAINT ck_comp_precio   CHECK (precio_m3 > 0),
+    CONSTRAINT ck_comp_desc     CHECK (descuento BETWEEN 0 AND 1)
+);
+COMMENT ON TABLE complemento_prefabricado IS 'Tipos de complemento (plastoformo / caseton) con su precio de lista por m3 y descuento de fabrica.';
 
 -- 27. cotizacion_vigueta
 CREATE TABLE cotizacion_vigueta (
@@ -569,13 +588,15 @@ CREATE TABLE detalle_cotizacion_vigueta (
     subtotal_final          NUMERIC(14,2)   NOT NULL,
     precio_unitario_final   NUMERIC(12,4)   NOT NULL,
     aceros                  SMALLINT,
+    complemento             VARCHAR(30),
     CONSTRAINT ck_dcv_tipo      CHECK (tipo_item IN ('VIGUETA', 'PLASTOFORMO', 'CASETON')),
     CONSTRAINT ck_dcv_cantidad  CHECK (cantidad > 0),
     CONSTRAINT ck_dcv_vigueta   CHECK (tipo_item <> 'VIGUETA' OR (serie IS NOT NULL AND medida > 0)),
     CONSTRAINT ck_dcv_bloque    CHECK (tipo_item = 'VIGUETA' OR (alto > 0 AND ancho > 0 AND largo > 0))
 );
 COMMENT ON TABLE detalle_cotizacion_vigueta IS 'Items de la cotizacion de viguetas con el prorrateo del precio final.';
-COMMENT ON COLUMN detalle_cotizacion_vigueta.aceros IS 'Aceros por vigueta de la serie al cotizar (el PDF muestra cantidad x aceros).';
+COMMENT ON COLUMN detalle_cotizacion_vigueta.aceros IS 'Aceros por vigueta de la serie al cotizar.';
+COMMENT ON COLUMN detalle_cotizacion_vigueta.complemento IS 'Tipo de complemento del plastoformo o caseton (NULL = precio general de la empresa).';
 
 -- =============================================================================
 -- 13. TRANSPORTE EXTERNO Y PEDIDOS
@@ -669,6 +690,7 @@ CREATE INDEX ix_proy_modelo             ON proyeccion_venta (id_modelo);
 CREATE INDEX ix_bitacora_fecha          ON bitacora (fecha_hora);
 CREATE INDEX ix_bitacora_entidad        ON bitacora (entidad, id_registro);
 CREATE INDEX ix_serie_empresa           ON serie_vigueta (id_empresa);
+CREATE INDEX ix_complemento_empresa     ON complemento_prefabricado (id_empresa);
 CREATE INDEX ix_dcv_cotizacion          ON detalle_cotizacion_vigueta (id_cotizacion);
 CREATE INDEX ix_cot_tipo                ON cotizacion (tipo);
 CREATE INDEX ix_pedido_estado           ON pedido (estado, fecha_solicitud);
