@@ -65,3 +65,23 @@
   .rejilla--par, .kpis--tres { grid-template-columns: 1fr; }
   .kardex-cab { flex-direction: column; align-items: flex-start; }
 }
+
+/* ---------- detalle del despacho (hoja de carga, sin precios) ---------- */
+.cajon__sub { font-size: .78rem; font-weight: 600; color: var(--suave); text-transform: uppercase; letter-spacing: .04em; margin: 0 0 .5rem; }
+.ficha { margin: 0; display: grid; gap: .35rem; }
+.ficha__fila { display: grid; grid-template-columns: 110px 1fr; gap: .75rem; font-size: .9rem; }
+.ficha__fila dt { color: var(--suave); }
+.ficha__fila dd { margin: 0; color: var(--tinta); }
+.carga { list-style: none; margin: 0; padding: 0; border: 1px solid var(--linea); border-radius: var(--radio-sm); }
+.carga__item { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .65rem .85rem; border-top: 1px solid var(--linea); }
+.carga__item:first-child { border-top: 0; }
+.carga__cant { font-family: var(--fuente-num); font-size: 1.05rem; font-weight: 500; white-space: nowrap; color: var(--tinta); }
+.carga__cant small { font-size: .75em; color: var(--suave); }
+
+/* Al imprimir desde el detalle solo sale la hoja de carga. */
+@media print {
+  body:has(.cajon .carga) * { visibility: hidden; }
+  .cajon:has(.carga), .cajon:has(.carga) * { visibility: visible; }
+  .cajon:has(.carga) { position: absolute; inset: 0 auto auto 0; width: 100%; box-shadow: none; animation: none; }
+  .cajon:has(.carga) .cajon__pie, .cajon:has(.carga) .icono-boton { display: none; }
+}

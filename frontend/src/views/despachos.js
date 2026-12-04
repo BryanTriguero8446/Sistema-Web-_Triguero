@@ -4,7 +4,7 @@
 import { api } from '../api/http.js';
 import { notificar } from '../ui/notificacion.js';
 import { icono } from '../ui/iconos.js';
-import { bs, fechaCorta, escapar } from '../ui/formato.js';
+import { bs, cantidad, fechaCorta, escapar } from '../ui/formato.js';
 import { abrirModal, ErrorFormulario, hoyIso } from '../ui/modal.js';
 
 const ESTADOS = { PROGRAMADO: 'Programado', EN_RUTA: 'En ruta', ENTREGADO: 'Entregado', CANCELADO: 'Cancelado' };
@@ -178,7 +178,7 @@ async function cargarDespachos(area) {
   }
   cont.innerHTML = `
     <div class="tabla-env">
-      <table class="tabla">
+      <table class="tabla tabla--clic">
         <thead><tr>
           <th scope="col">Entrega</th><th scope="col">Pedido y cliente</th><th scope="col">Destino</th>
           <th scope="col">Estado</th><th scope="col" class="num">Saldo</th><th scope="col"><span class="sr">Acciones</span></th>
@@ -187,7 +187,7 @@ async function cargarDespachos(area) {
           ${lista
             .map(
               (x) => `
-            <tr class="${x.atrasado ? 'fila-atrasada' : ''}">
+            <tr class="${x.atrasado ? 'fila-atrasada' : ''}" data-ver="${x.id}" tabindex="0" aria-label="Ver detalle del despacho ${escapar(x.nroPedido)}">
               <th scope="row">${fechaCorta(x.fechaProgramada)}${x.atrasado ? '<small class="texto-peligro bloque">Atrasado</small>' : ''}${x.fechaEntrega ? `<small class="suave bloque">entregado ${fechaHora(x.fechaEntrega)}</small>` : ''}</th>
               <td><span class="mono">${escapar(x.nroPedido)}</span><small class="bloque">${escapar(x.cliente)}${x.telefono ? ` · ${escapar(x.telefono)}` : ''}</small></td>
               <td>${escapar(x.destino)}${x.vehiculo || x.observacion ? `<small class="suave bloque">${[x.vehiculo, x.observacion].filter(Boolean).map(escapar).join(' · ')}</small>` : ''}</td>
@@ -201,8 +201,100 @@ async function cargarDespachos(area) {
       </table>
     </div>`;
   cont.querySelectorAll('[data-accion]').forEach((b) =>
-    b.addEventListener('click', () => accion(area, lista.find((x) => String(x.id) === b.dataset.id), b.dataset.accion, b)),
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      accion(area, lista.find((x) => String(x.id) === b.dataset.id), b.dataset.accion, b);
+    }),
   );
+  cont.querySelectorAll('[data-ver]').forEach((tr) => {
+    tr.addEventListener('click', () => verDetalle(area, tr.dataset.ver));
+    tr.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && e.target === tr) verDetalle(area, tr.dataset.ver);
+    });
+  });
+}
+
+/* ---------- detalle: cantidades a despachar y datos del cliente (sin precios) ---------- */
+
+async function verDetalle(area, id) {
+  const zona = area.querySelector('#dp-capa');
+  let d;
+  try {
+    d = await api.get(`/despachos/${id}`);
+  } catch (e) {
+    notificar(e.message, 'error');
+    return;
+  }
+  const c = d.cliente;
+  const dato = (etq, valor) => (valor ? `<div class="ficha__fila"><dt>${etq}</dt><dd>${escapar(valor)}</dd></div>` : '');
+  zona.innerHTML = `
+    <div class="cortina" data-cerrar></div>
+    <aside class="cajon" role="dialog" aria-modal="true" aria-labelledby="dp-titulo">
+      <header class="cajon__cab">
+        <div>
+          <p class="suave mono">${escapar(d.nroPedido)}${d.tipoPedido === 'VIGUETAS' ? ' · Viguetas' : ''}</p>
+          <h2 id="dp-titulo">Despacho del ${fechaCorta(d.fechaProgramada)}</h2>
+          <p class="suave">${escapar(d.destino)}${d.vehiculo ? ` · ${escapar(d.vehiculo)}` : ''}</p>
+        </div>
+        <button type="button" class="icono-boton" data-cerrar aria-label="Cerrar">×</button>
+      </header>
+      <div class="cajon__cuerpo">
+        <div class="cajon__estado">
+          <span class="estado ${CLASE[d.estado]}">${ESTADOS[d.estado]}</span>
+          ${d.atrasado ? '<span class="texto-peligro">Atrasado</span>' : ''}
+          ${d.fechaEntrega ? `<span class="suave">Entregado ${fechaHora(d.fechaEntrega)}</span>` : ''}
+        </div>
+
+        <section>
+          <h3 class="cajon__sub">Cliente</h3>
+          <dl class="ficha">
+            ${dato('Nombre', c.nombre)}
+            ${dato('CI / NIT', c.ciNit)}
+            ${dato('Teléfono', c.telefono)}
+            ${dato('Dirección', c.direccion)}
+            ${dato('Entregar en', d.destino)}
+            ${dato('Observación', d.observacion)}
+          </dl>
+        </section>
+
+        <section>
+          <h3 class="cajon__sub">Material a despachar <span class="suave">· ${d.items.length} ${d.items.length === 1 ? 'ítem' : 'ítems'}</span></h3>
+          ${
+            d.items.length
+              ? `<ul class="carga">
+                  ${d.items
+                    .map(
+                      (i) => `
+                    <li class="carga__item">
+                      <div>
+                        <strong>${escapar(i.descripcion)}</strong>
+                        <small class="suave bloque">${[i.codigo, i.detalle].filter(Boolean).map(escapar).join(' · ')}</small>
+                      </div>
+                      <span class="carga__cant">${cantidad(i.cantidad)} <small>${escapar(i.unidad || '')}</small></span>
+                    </li>`,
+                    )
+                    .join('')}
+                </ul>`
+              : '<div class="vacio"><p>El pedido no tiene ítems registrados.</p></div>'
+          }
+        </section>
+      </div>
+      <footer class="cajon__pie">
+        <button type="button" class="boton boton--sec" id="dp-imprimir">Imprimir hoja de carga</button>
+        <button type="button" class="boton" data-cerrar>Cerrar</button>
+      </footer>
+    </aside>`;
+  const cerrar = () => {
+    zona.innerHTML = '';
+    document.removeEventListener('keydown', esc);
+  };
+  const esc = (e) => {
+    if (e.key === 'Escape') cerrar();
+  };
+  document.addEventListener('keydown', esc);
+  zona.querySelectorAll('[data-cerrar]').forEach((b) => b.addEventListener('click', cerrar));
+  zona.querySelector('#dp-imprimir').addEventListener('click', () => window.print());
+  zona.querySelector('.cajon [data-cerrar]').focus();
 }
 
 function acciones(x) {

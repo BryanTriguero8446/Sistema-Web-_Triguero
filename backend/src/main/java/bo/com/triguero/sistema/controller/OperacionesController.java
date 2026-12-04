@@ -220,6 +220,13 @@ public class OperacionesController {
         return despachos.porDespachar();
     }
 
+    /** Cantidades a despachar y datos del cliente (sin precios). */
+    @GetMapping("/despachos/{id}")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR','ASESOR','ALMACEN')")
+    public DespachoService.DespachoDetalle detalleDespacho(@PathVariable Integer id) {
+        return despachos.detalle(id);
+    }
+
     @PostMapping("/despachos")
     @PreAuthorize("hasAnyRole('ADMINISTRADOR','ASESOR','ALMACEN')")
     public ResponseEntity<DespachoFila> programar(@Valid @RequestBody DespachoSolicitud s) {

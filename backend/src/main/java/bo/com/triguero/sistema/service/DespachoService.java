@@ -103,6 +103,69 @@ public class DespachoService {
             rs.getBigDecimal(5), rs.getBigDecimal(6), rs.getObject(7, LocalDateTime.class)));
     }
 
+    /* ---------- detalle para almacen: cantidades y cliente, sin precios ---------- */
+
+    public record ClienteDespacho(String nombre, String ciNit, String telefono, String direccion,
+                                  String destinoHabitual) {
+    }
+
+    public record ItemDespacho(String codigo, String descripcion, String detalle, BigDecimal cantidad, String unidad) {
+    }
+
+    public record DespachoDetalle(Integer id, String nroPedido, String tipoPedido, String estado,
+                                  LocalDate fechaProgramada, LocalDateTime fechaEntrega, String destino,
+                                  String vehiculo, String observacion, String responsable, boolean atrasado,
+                                  ClienteDespacho cliente, List<ItemDespacho> items) {
+    }
+
+    @Transactional(readOnly = true)
+    public DespachoDetalle detalle(Integer id) {
+        DespachoFila d = obtener(id);
+        record Cab(Integer idCotizacion, String tipo, ClienteDespacho cliente) {
+        }
+        Cab c = jdbc.queryForObject("""
+            SELECT p.id_cotizacion, co.tipo, cl.nombre, cl.ci_nit, cl.telefono, cl.direccion, cl.destino_habitual
+              FROM triguero.despacho d
+              JOIN triguero.pedido p ON p.id_pedido = d.id_pedido
+              JOIN triguero.cotizacion co ON co.id_cotizacion = p.id_cotizacion
+              JOIN triguero.cliente cl ON cl.id_cliente = p.id_cliente
+             WHERE d.id_despacho = ?
+            """, (rs, i) -> new Cab(rs.getInt(1), rs.getString(2), new ClienteDespacho(rs.getString(3),
+            rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7))), id);
+        List<ItemDespacho> items = new ArrayList<>(jdbc.query("""
+            SELECT pr.codigo, pr.nombre,
+                   CASE dc.tipo_medida WHEN 'M2' THEN 'Para ' || replace(trim(to_char(dc.medida_solicitada, 'FM999999.00')), '.', ',') || ' m²'
+                                       WHEN 'ML' THEN 'Para ' || replace(trim(to_char(dc.medida_solicitada, 'FM999999.00')), '.', ',') || ' ml'
+                   END,
+                   dc.cantidad, u.abreviatura
+              FROM triguero.detalle_cotizacion dc
+              JOIN triguero.producto pr ON pr.id_producto = dc.id_producto
+              JOIN triguero.unidad_medida u ON u.id_unidad = pr.id_unidad
+             WHERE dc.id_cotizacion = ?
+             ORDER BY dc.id_detalle_cotizacion
+            """, (rs, i) -> new ItemDespacho(rs.getString(1), rs.getString(2), rs.getString(3), rs.getBigDecimal(4),
+            rs.getString(5)), c.idCotizacion()));
+        // Cotizacion de viguetas: piezas por serie y complementos con sus dimensiones.
+        items.addAll(jdbc.query("""
+            SELECT NULL::varchar,
+                   CASE tipo_item WHEN 'VIGUETA' THEN 'Vigueta ' || COALESCE(serie, '')
+                                  WHEN 'PLASTOFORMO' THEN COALESCE(complemento, 'Plastoformo')
+                                  ELSE COALESCE(complemento, 'Casetón') END,
+                   CASE WHEN tipo_item = 'VIGUETA'
+                        THEN 'Largo ' || replace(trim(to_char(medida, 'FM990.00')), '.', ',') || ' m'
+                             || COALESCE(' · ' || aceros || ' aceros por pieza', '')
+                        ELSE replace(trim(to_char(alto, 'FM990.000')), '.', ',') || ' × ' || replace(trim(to_char(ancho, 'FM990.000')), '.', ',')
+                             || ' × ' || replace(trim(to_char(largo, 'FM990.000')), '.', ',') || ' m' END,
+                   cantidad, 'pza'
+              FROM triguero.detalle_cotizacion_vigueta
+             WHERE id_cotizacion = ?
+             ORDER BY CASE tipo_item WHEN 'VIGUETA' THEN 0 ELSE 1 END, id_detalle
+            """, (rs, i) -> new ItemDespacho(rs.getString(1), rs.getString(2), rs.getString(3), rs.getBigDecimal(4),
+            rs.getString(5)), c.idCotizacion()));
+        return new DespachoDetalle(d.id(), d.nroPedido(), c.tipo(), d.estado(), d.fechaProgramada(), d.fechaEntrega(),
+            d.destino(), d.vehiculo(), d.observacion(), d.responsable(), d.atrasado(), c.cliente(), items);
+    }
+
     private DespachoFila obtener(Integer id) {
         List<DespachoFila> r = jdbc.query(SELECT + " WHERE d.id_despacho = ?", (rs, i) -> fila(rs),
             CotizacionService.hoy(), id);
