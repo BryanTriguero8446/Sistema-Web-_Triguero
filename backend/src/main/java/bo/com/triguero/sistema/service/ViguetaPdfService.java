@@ -92,24 +92,26 @@ public class ViguetaPdfService {
 
         if (!vig.isEmpty()) {
             doc.add(titulo("Viguetas"));
-            // Sin metros lineales ni precio por metro: total consolidado por linea y
-            // cantidad total de aceros (cantidad de viguetas x aceros de la serie).
-            PdfPTable tb = tabla(new float[] {0.9f, 0.9f, 1.1f, 1.1f, 1.4f},
-                "CANTIDAD", "MEDIDA", "SERIE", "ACEROS", "TOTAL");
+            // Sin metros lineales ni precio por metro. Por linea: aceros de cada
+            // vigueta (segun la serie), precio unitario de la vigueta (largo x precio
+            // por metro, con transporte y gastos incluidos) y total de la linea.
+            PdfPTable tb = tabla(new float[] {0.85f, 0.85f, 1.05f, 0.75f, 1.2f, 1.3f},
+                "CANTIDAD", "MEDIDA", "SERIE", "ACEROS", "P. UNITARIO", "TOTAL");
             BigDecimal totalVig = BigDecimal.ZERO;
             for (ItemResultado i : vig) {
                 tb.addCell(fila(numero(i.cantidad(), "#,##0.##"), Element.ALIGN_RIGHT, F_NORMAL));
                 tb.addCell(fila(numero(i.medida(), "#,##0.00") + " m", Element.ALIGN_RIGHT, F_NORMAL));
                 tb.addCell(fila(i.serie(), Element.ALIGN_LEFT, F_NEGRITA));
-                tb.addCell(fila(i.aceros() == null ? "—"
-                    : numero(i.cantidad().multiply(BigDecimal.valueOf(i.aceros())), "#,##0.##"),
-                    Element.ALIGN_RIGHT, F_NORMAL));
+                tb.addCell(fila(i.aceros() == null ? "—" : String.valueOf(i.aceros()), Element.ALIGN_RIGHT, F_NORMAL));
+                BigDecimal unitario = i.cantidad().signum() == 0 ? BigDecimal.ZERO
+                    : i.subtotalFinal().divide(i.cantidad(), 2, java.math.RoundingMode.HALF_UP);
+                tb.addCell(fila(bs(unitario), Element.ALIGN_RIGHT, F_NORMAL));
                 tb.addCell(fila(bs(i.subtotalFinal()), Element.ALIGN_RIGHT, F_NORMAL));
                 totalVig = totalVig.add(i.subtotalFinal());
             }
             if (vig.size() > 1) {
                 PdfPCell et = fila("Total viguetas", Element.ALIGN_RIGHT, F_NEGRITA);
-                et.setColspan(4);
+                et.setColspan(5);
                 tb.addCell(et);
                 tb.addCell(fila(bs(totalVig), Element.ALIGN_RIGHT, F_NEGRITA));
             }
