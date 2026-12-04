@@ -27,8 +27,9 @@ public final class ViguetaDtos {
     public record SerieDto(Integer id, String serie, BigDecimal precioMetro, Short aceros) {
     }
 
+    /** recargo: 0,05 cuando quien consulta es VENDEDOR (los precios por metro ya lo incluyen). */
     public record EmpresaDto(Integer id, String nombre, BigDecimal descuentoVigueta, BigDecimal precioM3Plastoformo,
-                             BigDecimal descuentoPlastoformo, List<SerieDto> series) {
+                             BigDecimal descuentoPlastoformo, List<SerieDto> series, BigDecimal recargo) {
     }
 
     public record EmpresaActualizar(
@@ -65,13 +66,15 @@ public final class ViguetaDtos {
 
     /** Tramo de transporte: monto MANUAL o CALCULADO por km, combustible y mantenimiento. */
     public record TramoTransporte(
-        @NotNull @Pattern(regexp = "MANUAL|CALCULADO") String modo,
+        @NotNull @Pattern(regexp = "MANUAL|CALCULADO|EXTERNO") String modo,
         @Size(max = 80) String descripcion,
         @DecimalMin("0") @DecimalMax("999999") BigDecimal monto,
         @DecimalMin("0.1") @DecimalMax("5000") BigDecimal km,
         @DecimalMin("0.01") @DecimalMax("1000") BigDecimal precioCombustible,
         @DecimalMin("0.1") @DecimalMax("100") BigDecimal rendimientoKmLitro,
-        @DecimalMin("0") @DecimalMax("1000") BigDecimal mantenimientoKm) {
+        @DecimalMin("0") @DecimalMax("1000") BigDecimal mantenimientoKm,
+        /** Tarifa del transporte externo (modo EXTERNO). */
+        Integer idTarifa) {
     }
 
     public record ViguetaSolicitud(
@@ -100,12 +103,12 @@ public final class ViguetaDtos {
         String tipo, String serie, BigDecimal cantidad, BigDecimal medida, BigDecimal alto, BigDecimal ancho,
         BigDecimal largo, BigDecimal metrosLineales, BigDecimal precioUnitario, BigDecimal subtotalLista,
         BigDecimal descuento, BigDecimal subtotalFabrica, BigDecimal participacion, BigDecimal incremento,
-        BigDecimal subtotalFinal, BigDecimal precioUnitarioFinal) {
+        BigDecimal subtotalFinal, BigDecimal precioUnitarioFinal, Short aceros) {
     }
 
     public record TramoResultado(String modo, String descripcion, BigDecimal monto, BigDecimal km,
                                  BigDecimal precioCombustible, BigDecimal rendimientoKmLitro,
-                                 BigDecimal mantenimientoKm) {
+                                 BigDecimal mantenimientoKm, Integer idTarifa) {
     }
 
     /**
@@ -121,8 +124,8 @@ public final class ViguetaDtos {
     }
 
     public record ViguetaDetalle(
-        Integer id, String nroCotizacion, LocalDateTime fecha, LocalDate fechaValidez, String estado,
-        ClienteResumen cliente, String vendedor, Integer idEmpresaVigueta, String empresaVigueta,
+        Integer id, String nroCotizacion, LocalDateTime fecha, LocalDate fechaValidez, LocalDateTime validaHasta,
+        String estado, ClienteResumen cliente, String vendedor, Integer idEmpresaVigueta, String empresaVigueta,
         Integer idEmpresaPlastoformo, String empresaPlastoformo, String observacion, ViguetaCalculo calculo) {
     }
 }

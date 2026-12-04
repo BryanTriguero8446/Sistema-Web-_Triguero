@@ -1,8 +1,11 @@
-// Calculadora de transporte compartida por el cotizador y la cotización de viguetas.
-// Fórmula (igual que el servidor): km × 2 × (precio combustible ÷ km por litro + mantenimiento por km).
+// Transporte compartido por el cotizador y la cotización de viguetas.
+//  - Interno por km (igual que el servidor): km × 2 × (precio combustible ÷ km por litro + mantenimiento por km).
+//  - Interno por monto.
+//  - Externo: tarifa fija del destino, editable; mínimo Bs 800 (solo el administrador puede bajarlo).
 import { bs, escapar } from './formato.js';
 
 const CLAVE = 'triguero.transporte';
+export const MINIMO_EXTERNO = 800;
 
 const num = (v) => {
   const t = String(v ?? '').trim().replace(/\s/g, '').replace(',', '.');
@@ -33,8 +36,10 @@ export function pintarTramos(ul, tramos, alQuitar) {
     .map((t, i) => {
       const detalle =
         t.modo === 'CALCULADO'
-          ? `${dec(t.km)} km × 2 × (Bs ${dec(t.precioCombustible)} ÷ ${dec(t.rendimientoKmLitro)} km/l + Bs ${dec(t.mantenimientoKm || 0)}/km)`
-          : 'Monto manual';
+          ? `Interno · ${dec(t.km)} km × 2 × (Bs ${dec(t.precioCombustible)} ÷ ${dec(t.rendimientoKmLitro)} km/l + Bs ${dec(t.mantenimientoKm || 0)}/km)`
+          : t.modo === 'EXTERNO'
+            ? 'Externo · tarifa fija por destino'
+            : 'Interno · monto manual';
       return `
       <li class="tramo">
         <div class="tramo__texto">
@@ -50,7 +55,7 @@ export function pintarTramos(ul, tramos, alQuitar) {
 }
 
 /** Abre el cuadro "Agregar transporte" dentro de `capa`; al confirmar llama a alAgregar(tramo). */
-export function abrirTransporte(capa, { alAgregar, volverA }) {
+export function abrirTransporte(capa, { alAgregar, volverA, tarifas = [], esAdmin = false }) {
   const previo = JSON.parse(localStorage.getItem(CLAVE) || '{}');
   capa.innerHTML = `
     <div class="cortina" data-cerrar></div>
@@ -60,11 +65,23 @@ export function abrirTransporte(capa, { alAgregar, volverA }) {
         <button type="button" class="icono-boton" data-cerrar aria-label="Cerrar">×</button>
       </header>
       <div class="segmentado segmentado--bloque" role="tablist">
-        <button type="button" role="tab" data-modo="CALCULADO" class="es-activo" aria-selected="true">Calcular por km</button>
-        <button type="button" role="tab" data-modo="MANUAL" aria-selected="false">Monto manual</button>
+        <button type="button" role="tab" data-modo="CALCULADO" class="es-activo" aria-selected="true">Interno · km</button>
+        <button type="button" role="tab" data-modo="MANUAL" aria-selected="false">Interno · monto</button>
+        <button type="button" role="tab" data-modo="EXTERNO" aria-selected="false" ${tarifas.length ? '' : 'disabled title="No hay tarifas registradas"'}>Externo</button>
       </div>
       <form class="modal__cuerpo" id="form-tr" novalidate>
-        <label>Destino o descripción<input name="descripcion" maxlength="80" placeholder="Ej. Coroico" /></label>
+        <label data-solo-interno>Destino o descripción<input name="descripcion" maxlength="80" placeholder="Ej. Coroico" /></label>
+        <div data-panel="EXTERNO" hidden>
+          <div class="rejilla-transporte">
+            <label>Destino
+              <select name="idTarifa">
+                ${tarifas.map((t) => `<option value="${t.id}" data-monto="${t.monto}">${escapar(t.destino)} — ${bs(t.monto)}</option>`).join('')}
+              </select>
+            </label>
+            <label>Monto a cobrar<span class="campo-num"><input name="montoExterno" inputmode="decimal" /><span class="campo-num__sufijo">Bs</span></span></label>
+          </div>
+          <p class="suave nota-tarifa">${esAdmin ? `Tarifa editable. Como administrador puede fijar un monto menor a ${bs(MINIMO_EXTERNO)}.` : `Tarifa editable; el mínimo es ${bs(MINIMO_EXTERNO)}.`}</p>
+        </div>
         <div data-panel="CALCULADO" class="rejilla-transporte">
           <label>Distancia (solo ida)<span class="campo-num"><input name="km" inputmode="decimal" /><span class="campo-num__sufijo">km</span></span></label>
           <label>Precio del combustible<span class="campo-num"><input name="precioCombustible" inputmode="decimal" value="${texto(previo.precioCombustible)}" /><span class="campo-num__sufijo">Bs/l</span></span></label>
@@ -96,13 +113,36 @@ export function abrirTransporte(capa, { alAgregar, volverA }) {
       rendimientoKmLitro: num(d.rendimientoKmLitro),
       mantenimientoKm: Number.isNaN(num(d.mantenimientoKm)) ? 0 : num(d.mantenimientoKm),
       monto: num(d.monto),
+      idTarifa: d.idTarifa ? Number(d.idTarifa) : null,
+      destino: form.querySelector('[name="idTarifa"]')?.selectedOptions[0]?.textContent.split(' — ')[0] || null,
+      montoExterno: num(d.montoExterno),
     };
   };
+  const tarifaSel = () => tarifas.find((t) => t.id === Number(form.querySelector('[name="idTarifa"]')?.value));
+  const minimoExterno = () => (esAdmin ? 0.01 : MINIMO_EXTERNO);
+  const sel = form.querySelector('[name="idTarifa"]');
+  if (sel) {
+    const ponerMonto = () => {
+      form.querySelector('[name="montoExterno"]').value = texto(tarifaSel()?.monto);
+    };
+    sel.addEventListener('change', () => {
+      ponerMonto();
+      vista();
+    });
+    ponerMonto();
+  }
   const vista = () => {
     const d = leer();
     if (modo === 'MANUAL') {
       formula.innerHTML =
         d.monto >= 0 ? `<span>Transporte</span><strong>${bs(d.monto)}</strong>` : '<span class="suave">Ingrese el monto.</span>';
+      return;
+    }
+    if (modo === 'EXTERNO') {
+      const bajo = d.montoExterno < minimoExterno();
+      formula.innerHTML = Number.isNaN(d.montoExterno)
+        ? '<span class="suave">Ingrese el monto.</span>'
+        : `<span>Externo · ${escapar(d.destino || '')}${bajo ? ` <span class="texto-error">(mínimo ${bs(MINIMO_EXTERNO)})</span>` : ''}</span><strong>${bs(d.montoExterno)}</strong>`;
       return;
     }
     const v = costoTransporte(d);
@@ -118,9 +158,10 @@ export function abrirTransporte(capa, { alAgregar, volverA }) {
         x.setAttribute('aria-selected', String(x === b));
       });
       capa.querySelectorAll('[data-panel]').forEach((p) => (p.hidden = p.dataset.panel !== modo));
+      capa.querySelector('[data-solo-interno]').hidden = modo === 'EXTERNO';
       err.hidden = true;
       vista();
-      form.querySelector(modo === 'MANUAL' ? '[name="monto"]' : '[name="km"]').focus();
+      form.querySelector(modo === 'MANUAL' ? '[name="monto"]' : modo === 'EXTERNO' ? '[name="montoExterno"]' : '[name="km"]').focus();
     }),
   );
   form.addEventListener('input', vista);
@@ -139,7 +180,19 @@ export function abrirTransporte(capa, { alAgregar, volverA }) {
     e.preventDefault();
     const d = leer();
     let tramo;
-    if (modo === 'MANUAL') {
+    if (modo === 'EXTERNO') {
+      if (!d.idTarifa) {
+        err.textContent = 'Seleccione el destino.';
+        err.hidden = false;
+        return;
+      }
+      if (Number.isNaN(d.montoExterno) || d.montoExterno < minimoExterno()) {
+        err.textContent = esAdmin ? 'Ingrese un monto mayor que cero.' : `El transporte externo no puede ser menor a ${bs(MINIMO_EXTERNO)}.`;
+        err.hidden = false;
+        return;
+      }
+      tramo = { modo, idTarifa: d.idTarifa, descripcion: d.destino, monto: r2(d.montoExterno) };
+    } else if (modo === 'MANUAL') {
       if (!(d.monto >= 0)) {
         err.textContent = 'Ingrese un monto válido.';
         err.hidden = false;

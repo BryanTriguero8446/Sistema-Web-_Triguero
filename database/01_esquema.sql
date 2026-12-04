@@ -5,8 +5,8 @@
 --
 --  Contenido:
 --    1. Esquema triguero
---    2. 28 tablas (seguridad, catalogo, terceros, cambio, compras, ventas,
---       inventario, cuentas, precios, prediccion, auditoria y viguetas)
+--    2. 31 tablas (seguridad, catalogo, terceros, cambio, compras, ventas,
+--       inventario, cuentas, precios, prediccion, auditoria, viguetas y pedidos)
 --    3. Indices de apoyo
 --    4. Funciones del Kardex: fn_registrar_entrada y fn_registrar_salida
 --    5. Vista v_ventas_semanales
@@ -568,12 +568,69 @@ CREATE TABLE detalle_cotizacion_vigueta (
     incremento              NUMERIC(14,2)   NOT NULL DEFAULT 0,
     subtotal_final          NUMERIC(14,2)   NOT NULL,
     precio_unitario_final   NUMERIC(12,4)   NOT NULL,
+    aceros                  SMALLINT,
     CONSTRAINT ck_dcv_tipo      CHECK (tipo_item IN ('VIGUETA', 'PLASTOFORMO', 'CASETON')),
     CONSTRAINT ck_dcv_cantidad  CHECK (cantidad > 0),
     CONSTRAINT ck_dcv_vigueta   CHECK (tipo_item <> 'VIGUETA' OR (serie IS NOT NULL AND medida > 0)),
     CONSTRAINT ck_dcv_bloque    CHECK (tipo_item = 'VIGUETA' OR (alto > 0 AND ancho > 0 AND largo > 0))
 );
 COMMENT ON TABLE detalle_cotizacion_vigueta IS 'Items de la cotizacion de viguetas con el prorrateo del precio final.';
+COMMENT ON COLUMN detalle_cotizacion_vigueta.aceros IS 'Aceros por vigueta de la serie al cotizar (el PDF muestra cantidad x aceros).';
+
+-- =============================================================================
+-- 13. TRANSPORTE EXTERNO Y PEDIDOS
+-- =============================================================================
+
+-- 29. tarifa_transporte
+CREATE TABLE tarifa_transporte (
+    id_tarifa       SERIAL          PRIMARY KEY,
+    destino         VARCHAR(80)     NOT NULL UNIQUE,
+    monto           NUMERIC(12,2)   NOT NULL,
+    activo          BOOLEAN         NOT NULL DEFAULT TRUE,
+    CONSTRAINT ck_tarifa_minima CHECK (monto >= 800)
+);
+COMMENT ON TABLE tarifa_transporte IS 'Tarifas fijas de transporte externo por destino (minimo Bs 800).';
+
+-- Correlativo del numero de pedido (PED-aaaa-nnnnnn).
+CREATE SEQUENCE seq_nro_pedido;
+
+-- 30. pedido
+CREATE TABLE pedido (
+    id_pedido           SERIAL          PRIMARY KEY,
+    nro_pedido          VARCHAR(20)     NOT NULL UNIQUE,
+    id_cotizacion       INTEGER         NOT NULL UNIQUE REFERENCES cotizacion (id_cotizacion),
+    id_cliente          INTEGER         NOT NULL REFERENCES cliente (id_cliente),
+    id_usuario          INTEGER         NOT NULL REFERENCES usuario (id_usuario),
+    id_usuario_valida   INTEGER         REFERENCES usuario (id_usuario),
+    fecha_solicitud     TIMESTAMP       NOT NULL DEFAULT NOW(),
+    fecha_validacion    TIMESTAMP,
+    total               NUMERIC(14,2)   NOT NULL,
+    total_pagado        NUMERIC(14,2)   NOT NULL DEFAULT 0,
+    saldo               NUMERIC(14,2)   NOT NULL,
+    estado              VARCHAR(15)     NOT NULL DEFAULT 'SOLICITADO',
+    observacion         VARCHAR(300),
+    CONSTRAINT ck_pedido_importes CHECK (total > 0 AND total_pagado >= 0 AND saldo >= 0
+                                         AND total_pagado + saldo = total),
+    CONSTRAINT ck_pedido_estado   CHECK (estado IN ('SOLICITADO', 'VALIDADO', 'ANULADO')),
+    CONSTRAINT ck_pedido_valida   CHECK (estado <> 'VALIDADO' OR id_usuario_valida IS NOT NULL)
+);
+COMMENT ON TABLE pedido IS 'Solicitud de pedido generada desde una cotizacion; acumula adelantos y pagos.';
+
+-- 31. pago_pedido
+CREATE TABLE pago_pedido (
+    id_pago_pedido  SERIAL          PRIMARY KEY,
+    id_pedido       INTEGER         NOT NULL REFERENCES pedido (id_pedido),
+    id_usuario      INTEGER         NOT NULL REFERENCES usuario (id_usuario),
+    fecha           TIMESTAMP       NOT NULL DEFAULT NOW(),
+    tipo            VARCHAR(10)     NOT NULL,
+    monto           NUMERIC(14,2)   NOT NULL,
+    metodo          VARCHAR(15)     NOT NULL,
+    referencia      VARCHAR(50),
+    CONSTRAINT ck_pp_tipo     CHECK (tipo IN ('ADELANTO', 'PAGO')),
+    CONSTRAINT ck_ppe_monto   CHECK (monto > 0),
+    CONSTRAINT ck_ppe_metodo  CHECK (metodo IN ('EFECTIVO', 'TRANSFERENCIA', 'QR'))
+);
+COMMENT ON TABLE pago_pedido IS 'Adelantos y pagos parciales de un pedido.';
 
 -- =============================================================================
 -- INDICES DE APOYO (claves foraneas y consultas frecuentes)
@@ -614,6 +671,9 @@ CREATE INDEX ix_bitacora_entidad        ON bitacora (entidad, id_registro);
 CREATE INDEX ix_serie_empresa           ON serie_vigueta (id_empresa);
 CREATE INDEX ix_dcv_cotizacion          ON detalle_cotizacion_vigueta (id_cotizacion);
 CREATE INDEX ix_cot_tipo                ON cotizacion (tipo);
+CREATE INDEX ix_pedido_estado           ON pedido (estado, fecha_solicitud);
+CREATE INDEX ix_pedido_usuario          ON pedido (id_usuario);
+CREATE INDEX ix_pago_pedido             ON pago_pedido (id_pedido);
 
 -- =============================================================================
 -- FUNCIONES DEL KARDEX (costo promedio ponderado movil - RN-01, RN-08)

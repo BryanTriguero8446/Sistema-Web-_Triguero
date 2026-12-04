@@ -18,11 +18,11 @@ class CalculadoraViguetaTest {
     }
 
     private static Entrada vigueta(String cant, String medida, String precio, String desc) {
-        return new Entrada(CalculadoraVigueta.VIGUETA, "VT10", bd(cant), bd(medida), null, null, null, bd(precio), bd(desc));
+        return new Entrada(CalculadoraVigueta.VIGUETA, "VT10", bd(cant), bd(medida), null, null, null, bd(precio), bd(desc), (short) 2);
     }
 
     private static Entrada bloque(String cant, String alto, String ancho, String largo, String m3, String desc) {
-        return new Entrada(CalculadoraVigueta.PLASTOFORMO, null, bd(cant), null, bd(alto), bd(ancho), bd(largo), bd(m3), bd(desc));
+        return new Entrada(CalculadoraVigueta.PLASTOFORMO, null, bd(cant), null, bd(alto), bd(ancho), bd(largo), bd(m3), bd(desc), null);
     }
 
     @Test

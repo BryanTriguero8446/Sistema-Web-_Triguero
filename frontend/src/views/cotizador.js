@@ -1,7 +1,9 @@
 // Cotizador (CU09, Tabla 46): cliente, productos por medida (m², ml o unidad),
-// cálculo instantáneo de cantidades (RN-12), validez (RN-13), guardado y PDF.
+// cálculo instantáneo de cantidades (RN-12), vigencia de 24 horas, guardado y PDF.
+// Una cotización pendiente o vencida puede modificarse: conserva su número y sus
+// precios se actualizan al costo promedio ponderado (RN-06).
 // Incluye el historial de cotizaciones con cambio de estado.
-import { api, descargar } from '../api/http.js';
+import { api, descargar, sesion } from '../api/http.js';
 import { crearBuscador } from '../ui/buscador.js';
 import { notificar } from '../ui/notificacion.js';
 import { icono } from '../ui/iconos.js';
@@ -46,6 +48,15 @@ export function calcularCantidad(medida, rendimiento) {
   return { bruto, cantidad: Math.ceil(bruto) };
 }
 
+/** Al modificar, el precio es el actual según el costo promedio ponderado. */
+const precioDe = (p) => (st.modificando && Number(p.precioActualizado) > 0 ? Number(p.precioActualizado) : Number(p.precioVenta));
+
+let tarifasCache = null;
+async function cargarTarifas() {
+  if (!tarifasCache) tarifasCache = await api.get('/tarifas-transporte').catch(() => []);
+  return tarifasCache;
+}
+
 /* ---------------- estado ---------------- */
 
 function estadoInicial() {
@@ -54,6 +65,8 @@ function estadoInicial() {
     lineas: [],
     transporte: [],
     validez: sumarDias(DIAS_VALIDEZ),
+    /** { id, nro } cuando se está modificando una cotización existente. */
+    modificando: null,
     guardando: false,
     guardada: null,
   };
@@ -110,6 +123,14 @@ function pintarNueva(cuerpo, mostrar) {
     return;
   }
   cuerpo.innerHTML = `
+    ${
+      st.modificando
+        ? `<div class="aviso aviso--modificar aparece" role="status">
+            <span>${icono('editar', 'ico ico--sm')} Modificando <strong>${escapar(st.modificando.nro)}</strong>. Los precios se actualizan al costo promedio ponderado vigente y la cotización se emite de nuevo por 24 horas.</span>
+            <button type="button" class="boton boton--sec boton--sm" id="btn-cancelar-mod">Cancelar</button>
+          </div>`
+        : ''
+    }
     <div class="cotizador">
       <div class="cotizador__principal">
         <section class="tarjeta aparece" style="--i:1">
@@ -154,15 +175,12 @@ function pintarNueva(cuerpo, mostrar) {
             <div><dt>Subtotal productos</dt><dd id="res-subtotal">${bs(0)}</dd></div>
             <div class="es-gasto"><dt>Transporte</dt><dd id="res-transporte">${bs(0)}</dd></div>
           </dl>
-          <label class="resumen__validez">Válida hasta
-            <input type="date" id="validez" value="${st.validez}" min="${sumarDias(0)}" max="${sumarDias(DIAS_VALIDEZ_MAX)}" />
-            <small>Por defecto ${DIAS_VALIDEZ} días, por la variación del tipo de cambio.</small>
-          </label>
+          <p class="resumen__vigencia">${icono('alerta', 'ico ico--xs')} Vigencia de 24 horas desde que se guarda (por la variación del tipo de cambio).</p>
           <div class="resumen__total">
             <span>Total</span>
             <strong id="res-total">${bs(0)}</strong>
           </div>
-          <button type="button" class="boton boton--bloque" id="btn-guardar" disabled>Guardar cotización</button>
+          <button type="button" class="boton boton--bloque" id="btn-guardar" disabled>${st.modificando ? 'Guardar cambios' : 'Guardar cotización'}</button>
           <p class="resumen__nota" id="res-nota">Agregue al menos un producto.</p>
         </section>
       </aside>
@@ -181,20 +199,22 @@ function pintarNueva(cuerpo, mostrar) {
         </div>
         <div class="opcion__der">
           ${p.rendimiento ? `<span class="etiqueta">por ${MEDIDAS[p.tipoMedida]}</span>` : ''}
-          <span class="opcion__precio">${bs(p.precioVenta)}</span>
+          <span class="opcion__precio">${bs(precioDe(p))}</span>
         </div>
       </div>`,
     vacio: 'No hay productos que coincidan.',
     alElegir: (p) => agregarLinea(cuerpo, p),
   });
 
-  cuerpo.querySelector('#validez').addEventListener('change', (e) => {
-    st.validez = e.target.value;
-    actualizarResumen(cuerpo);
+  cuerpo.querySelector('#btn-cancelar-mod')?.addEventListener('click', () => {
+    st = estadoInicial();
+    mostrar('historial');
   });
   cuerpo.querySelector('#btn-guardar').addEventListener('click', () => guardar(cuerpo, mostrar));
-  cuerpo.querySelector('#btn-transporte').addEventListener('click', () =>
+  cuerpo.querySelector('#btn-transporte').addEventListener('click', async () =>
     abrirTransporte(document.querySelector('#cot-capa'), {
+      tarifas: await cargarTarifas(),
+      esAdmin: sesion.usuario?.rol === 'ADMINISTRADOR',
       volverA: cuerpo.querySelector('#btn-transporte'),
       alAgregar: (tramo) => {
         st.transporte.push(tramo);
@@ -331,10 +351,10 @@ function calcularLinea(l) {
   if (!(v > 0)) return { valido: false };
   if (l.tipoMedida === 'UNIDAD') {
     const cant = Math.round(v * 100) / 100;
-    return { valido: true, cantidad: cant, subtotal: Math.round(cant * p.precioVenta * 100) / 100 };
+    return { valido: true, cantidad: cant, subtotal: Math.round(cant * precioDe(p) * 100) / 100 };
   }
   const { bruto, cantidad } = calcularCantidad(v, Number(p.rendimiento));
-  return { valido: true, bruto, cantidad, subtotal: Math.round(cantidad * p.precioVenta * 100) / 100 };
+  return { valido: true, bruto, cantidad, subtotal: Math.round(cantidad * precioDe(p) * 100) / 100 };
 }
 
 function pintarLineas(cuerpo) {
@@ -359,7 +379,7 @@ function pintarLineas(cuerpo) {
       <article class="linea aparece" data-clave="${l.clave}">
         <header class="linea__cab">
           <h3 class="linea__nombre">${escapar(p.nombre)}</h3>
-          <span class="linea__ref">${escapar(p.codigo)} · ${bs(p.precioVenta)} / ${escapar(p.unidad)}</span>
+          <span class="linea__ref">${escapar(p.codigo)} · ${bs(precioDe(p))} / ${escapar(p.unidad)}</span>
           <button type="button" class="linea__quitar" aria-label="Quitar ${escapar(p.nombre)}" title="Quitar">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
           </button>
@@ -485,8 +505,6 @@ function validar() {
   if (!st.lineas.length) return 'Agregue al menos un producto.';
   const inval = st.lineas.filter((l) => !calcularLinea(l).valido).length;
   if (inval) return inval === 1 ? 'Complete la medida o cantidad de 1 producto.' : `Complete la medida o cantidad de ${inval} productos.`;
-  if (!st.validez || st.validez < sumarDias(0) || st.validez > sumarDias(DIAS_VALIDEZ_MAX))
-    return `La validez debe estar entre hoy y ${DIAS_VALIDEZ_MAX} días.`;
   return null;
 }
 
@@ -515,7 +533,6 @@ async function guardar(cuerpo, mostrar) {
   btn.textContent = 'Guardando…';
   const solicitud = {
     idCliente: st.cliente?.id ?? null,
-    fechaValidez: st.validez,
     lineas: st.lineas.map((l) => {
       const v = num(l.valor);
       return l.tipoMedida === 'UNIDAD'
@@ -525,13 +542,17 @@ async function guardar(cuerpo, mostrar) {
     transporte: st.transporte,
   };
   try {
-    const c = await api.post('/cotizaciones', solicitud);
+    const c = st.modificando
+      ? await api.put(`/cotizaciones/${st.modificando.id}`, solicitud)
+      : await api.post('/cotizaciones', solicitud);
+    c.fueModificada = !!st.modificando;
+    st.modificando = null;
     st.guardada = c;
     notificar(`Cotización ${c.nroCotizacion} guardada`);
     pintarNueva(cuerpo, mostrar);
   } catch (e) {
     notificar(e.message || 'No se pudo guardar la cotización', 'error', 6000);
-    btn.textContent = 'Guardar cotización';
+    btn.textContent = st.modificando ? 'Guardar cambios' : 'Guardar cotización';
   } finally {
     st.guardando = false;
     actualizarResumen(cuerpo);
@@ -543,20 +564,25 @@ function pintarGuardada(cuerpo, mostrar) {
   cuerpo.innerHTML = `
     <section class="tarjeta exito aparece">
       <div class="exito__icono" aria-hidden="true">✓</div>
-      <h2 class="exito__titulo">Cotización ${escapar(c.nroCotizacion)} guardada</h2>
+      <h2 class="exito__titulo">Cotización ${escapar(c.nroCotizacion)} ${c.fueModificada ? 'actualizada' : 'guardada'}</h2>
       <p class="exito__sub">
         ${c.cliente ? escapar(c.cliente.nombre) : 'Consulta de mostrador'} · ${c.lineas.length} ${c.lineas.length === 1 ? 'producto' : 'productos'} ·
-        válida hasta el ${fechaCorta(c.fechaValidez)}
+        válida hasta el ${fechaHora(c.validaHasta)}
       </p>
       <p class="exito__total">${bs(c.total)}</p>
       <div class="exito__acciones">
         <button type="button" class="boton" id="btn-pdf">${icono('reportes', 'ico ico--sm')} Descargar PDF</button>
         <button type="button" class="boton boton--sec" id="btn-otra">${icono('mas', 'ico ico--sm')} Nueva cotización</button>
+        ${c.cliente ? `<button type="button" class="boton boton--sec" id="btn-pedido">${icono('pedido', 'ico ico--sm')} Solicitar pedido</button>` : ''}
         <button type="button" class="boton boton--sec" id="btn-hist">Ver historial</button>
       </div>
-      <p class="exito__nota">La conversión en venta estará disponible con el módulo de ventas.</p>
+      ${c.cliente ? '' : '<p class="exito__nota">Para solicitar un pedido, la cotización debe tener un cliente.</p>'}
     </section>`;
   cuerpo.querySelector('#btn-pdf').addEventListener('click', () => bajarPdf(c));
+  cuerpo.querySelector('#btn-pedido')?.addEventListener('click', () => {
+    st = estadoInicial();
+    solicitarPedido(c);
+  });
   cuerpo.querySelector('#btn-otra').addEventListener('click', () => {
     st = estadoInicial();
     pintarNueva(cuerpo, mostrar);
@@ -684,7 +710,7 @@ async function cargarHistorial(cuerpo, mostrar) {
               <td class="suave">${fechaHora(f.fecha)}</td>
               <td>${f.cliente ? escapar(f.cliente) : '<span class="suave">Mostrador</span>'}</td>
               <td class="num"><strong>${bs(f.total)}</strong></td>
-              <td class="suave">${fechaCorta(f.fechaValidez)}</td>
+              <td class="suave">${f.estado === 'PENDIENTE' || f.estado === 'ACEPTADA' ? fechaHora(f.validaHasta) : '—'}</td>
               <td><span class="estado estado--${f.estado.toLowerCase()}">${ESTADOS[f.estado]}</span></td>
               <td class="acciones">
                 <button type="button" class="icono-boton" data-pdf="${f.id}" data-nro="${escapar(f.nroCotizacion)}" aria-label="Descargar PDF de ${escapar(f.nroCotizacion)}" title="Descargar PDF">${icono('reportes', 'ico ico--sm')}</button>
@@ -725,7 +751,9 @@ async function cargarHistorial(cuerpo, mostrar) {
   cont.querySelectorAll('tbody tr').forEach((tr) => {
     const fila = r.contenido.find((x) => String(x.id) === tr.dataset.id);
     const abrir = () =>
-      fila?.tipo === 'VIGUETAS' ? abrirDetalleVigueta(cuerpo, mostrar, tr.dataset.id) : abrirDetalle(cuerpo, mostrar, tr.dataset.id);
+      fila?.tipo === 'VIGUETAS'
+        ? abrirDetalleVigueta(cuerpo, mostrar, tr.dataset.id, fila)
+        : abrirDetalle(cuerpo, mostrar, tr.dataset.id, fila);
     tr.addEventListener('click', abrir);
     tr.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') abrir();
@@ -735,7 +763,7 @@ async function cargarHistorial(cuerpo, mostrar) {
 
 /* ---------------- detalle (panel lateral) ---------------- */
 
-async function abrirDetalle(cuerpo, mostrar, id) {
+async function abrirDetalle(cuerpo, mostrar, id, fila) {
   const zona = cuerpo.querySelector('#hist-detalle');
   let c;
   try {
@@ -746,7 +774,9 @@ async function abrirDetalle(cuerpo, mostrar, id) {
   }
   const medidaTxt = (l) =>
     l.tipoMedida === 'UNIDAD' ? '' : `<small>${decimal(l.medidaSolicitada, 2)} ${MEDIDAS[l.tipoMedida]}</small>`;
-  const puedeRecotizar = ['VENCIDA', 'RECHAZADA'].includes(c.estado);
+  const puedeRecotizar = c.estado === 'RECHAZADA';
+  const puedeModificar = ['PENDIENTE', 'VENCIDA'].includes(c.estado);
+  const puedePedido = ['PENDIENTE', 'ACEPTADA'].includes(c.estado) && c.cliente && !fila?.idPedido;
 
   zona.innerHTML = `
     <div class="cortina" data-cerrar></div>
@@ -762,7 +792,7 @@ async function abrirDetalle(cuerpo, mostrar, id) {
       <div class="cajon__cuerpo">
         <div class="cajon__estado">
           <span class="estado estado--${c.estado.toLowerCase()}">${ESTADOS[c.estado]}</span>
-          <span class="suave">Válida hasta el ${fechaCorta(c.fechaValidez)}</span>
+          <span class="suave">${['PENDIENTE', 'ACEPTADA'].includes(c.estado) ? `Válida hasta el ${fechaHora(c.validaHasta)}` : `Emitida el ${fechaHora(c.fecha)}`}</span>
         </div>
         <ul class="detalle-lineas">
           ${c.lineas
@@ -787,11 +817,14 @@ async function abrirDetalle(cuerpo, mostrar, id) {
             : ''
         }
         <div class="resumen__total"><span>Total</span><strong>${bs(c.total)}</strong></div>
-        ${c.estado === 'VENCIDA' ? '<p class="aviso">Cotización vencida: para atender al cliente, recotice con los precios vigentes (RN-13).</p>' : ''}
+        ${c.estado === 'VENCIDA' ? '<p class="aviso">Cotización vencida (más de 24 horas). Use <strong>Modificar</strong> para reactivarla con los precios actuales.</p>' : ''}
       </div>
       <footer class="cajon__pie">
         <button type="button" class="boton boton--sec" id="det-pdf">${icono('reportes', 'ico ico--sm')} PDF</button>
         ${puedeRecotizar ? '<button type="button" class="boton boton--sec" id="det-recotizar">Recotizar</button>' : ''}
+        ${puedeModificar ? `<button type="button" class="boton boton--sec" id="det-modificar">${icono('editar', 'ico ico--sm')} Modificar</button>` : ''}
+        ${puedePedido ? `<button type="button" class="boton boton--sec" id="det-pedido">${icono('pedido', 'ico ico--sm')} Solicitar pedido</button>` : ''}
+        ${fila?.idPedido ? '<a class="boton boton--sec" href="#/pedidos">Ver pedido</a>' : ''}
         ${
           c.estado === 'PENDIENTE'
             ? `<button type="button" class="boton boton--peligro-sec" id="det-rechazar">Rechazada</button>
@@ -826,15 +859,37 @@ async function abrirDetalle(cuerpo, mostrar, id) {
   zona.querySelector('#det-aceptar')?.addEventListener('click', () => cambiar('ACEPTADA'));
   zona.querySelector('#det-rechazar')?.addEventListener('click', () => cambiar('RECHAZADA'));
   zona.querySelector('#det-recotizar')?.addEventListener('click', () => recotizar(c, mostrar, cerrar));
+  zona.querySelector('#det-modificar')?.addEventListener('click', () => recotizar(c, mostrar, cerrar, true));
+  zona.querySelector('#det-pedido')?.addEventListener('click', () => {
+    cerrar();
+    solicitarPedido(c);
+  });
 }
 
-/** Copia las líneas a una nueva cotización; los precios se recalculan con los vigentes. */
-async function recotizar(c, mostrar, cerrar) {
+/** Crea la solicitud de pedido desde la cotización y abre el módulo de pedidos. */
+async function solicitarPedido(c) {
+  try {
+    const p = await api.post('/pedidos', { idCotizacion: c.id });
+    notificar(`Pedido ${p.pedido.nroPedido} solicitado`);
+    navegacion.pedidoAbrir = p.pedido.id;
+    window.location.hash = '#/pedidos';
+  } catch (e) {
+    notificar(e.message, 'error', 6000);
+  }
+}
+
+/**
+ * Recotizar: copia las líneas a una cotización nueva.
+ * Modificar: edita la misma cotización (pendiente o vencida); al guardar se
+ * actualizan los precios al costo promedio ponderado.
+ */
+async function recotizar(c, mostrar, cerrar, modificar = false) {
   try {
     const productos = await Promise.all(
       c.lineas.map((l) => api.get(`/productos?q=${encodeURIComponent(l.codigo)}&limite=5`)),
     );
     st = estadoInicial();
+    if (modificar) st.modificando = { id: c.id, nro: c.nroCotizacion };
     st.cliente = c.cliente;
     st.transporte = (c.transporte || []).map((t) => ({ ...t }));
     c.lineas.forEach((l, i) => {
@@ -851,7 +906,7 @@ async function recotizar(c, mostrar, cerrar) {
     });
     cerrar();
     mostrar('nueva');
-    notificar('Líneas copiadas con los precios vigentes', 'info');
+    notificar(modificar ? 'Precios actualizados al costo promedio ponderado' : 'Líneas copiadas con los precios vigentes', 'info');
   } catch (e) {
     notificar(e.message, 'error');
   }
@@ -861,7 +916,7 @@ async function recotizar(c, mostrar, cerrar) {
 
 const TIPO_ITEM = { VIGUETA: 'Vigueta', PLASTOFORMO: 'Plastoformo', CASETON: 'Casetón' };
 
-async function abrirDetalleVigueta(cuerpo, mostrar, id) {
+async function abrirDetalleVigueta(cuerpo, mostrar, id, fila) {
   const zona = cuerpo.querySelector('#hist-detalle');
   let c;
   try {
@@ -892,7 +947,7 @@ async function abrirDetalleVigueta(cuerpo, mostrar, id) {
       <div class="cajon__cuerpo">
         <div class="cajon__estado">
           <span class="estado estado--${c.estado.toLowerCase()}">${ESTADOS[c.estado]}</span>
-          <span class="suave">Válida hasta el ${fechaCorta(c.fechaValidez)}</span>
+          <span class="suave">${['PENDIENTE', 'ACEPTADA'].includes(c.estado) ? `Válida hasta el ${fechaHora(c.validaHasta)}` : `Emitida el ${fechaHora(c.fecha)}`}</span>
         </div>
         <ul class="detalle-lineas">
           ${k.items
@@ -927,7 +982,13 @@ async function abrirDetalleVigueta(cuerpo, mostrar, id) {
       </div>
       <footer class="cajon__pie">
         <button type="button" class="boton boton--sec" id="det-pdf">${icono('reportes', 'ico ico--sm')} PDF</button>
-        <button type="button" class="boton boton--sec" id="det-recotizar">Recotizar</button>
+        ${['PENDIENTE', 'VENCIDA'].includes(c.estado)
+          ? `<button type="button" class="boton boton--sec" id="det-modificar">${icono('editar', 'ico ico--sm')} Modificar</button>`
+          : '<button type="button" class="boton boton--sec" id="det-recotizar">Recotizar</button>'}
+        ${['PENDIENTE', 'ACEPTADA'].includes(c.estado) && c.cliente && !fila?.idPedido
+          ? `<button type="button" class="boton boton--sec" id="det-pedido">${icono('pedido', 'ico ico--sm')} Solicitar pedido</button>`
+          : ''}
+        ${fila?.idPedido ? '<a class="boton boton--sec" href="#/pedidos">Ver pedido</a>' : ''}
         ${
           c.estado === 'PENDIENTE'
             ? `<button type="button" class="boton boton--peligro-sec" id="det-rechazar">Rechazada</button>
@@ -960,7 +1021,11 @@ async function abrirDetalleVigueta(cuerpo, mostrar, id) {
   };
   zona.querySelector('#det-aceptar')?.addEventListener('click', () => cambiar('ACEPTADA'));
   zona.querySelector('#det-rechazar')?.addEventListener('click', () => cambiar('RECHAZADA'));
-  zona.querySelector('#det-recotizar').addEventListener('click', () => {
+  zona.querySelector('#det-pedido')?.addEventListener('click', () => {
+    cerrar();
+    solicitarPedido(c);
+  });
+  const copiar = (modificar) => {
     // Copia las medidas; los precios se toman del catálogo vigente.
     const t = (v) => (v === null || v === undefined ? '' : String(v).replace('.', ','));
     const bloques = (tipo) =>
@@ -968,6 +1033,7 @@ async function abrirDetalleVigueta(cuerpo, mostrar, id) {
         .filter((i) => i.tipo === tipo)
         .map((i) => ({ cantidad: t(i.cantidad), alto: t(i.alto), ancho: t(i.ancho), largo: t(i.largo) }));
     navegacion.borradorVigueta = {
+      modificando: modificar ? { id: c.id, nro: c.nroCotizacion } : null,
       cliente: c.cliente,
       idEmpresaVigueta: c.idEmpresaVigueta,
       idEmpresaPlastoformo: c.idEmpresaPlastoformo,
@@ -984,6 +1050,8 @@ async function abrirDetalleVigueta(cuerpo, mostrar, id) {
     };
     cerrar();
     window.location.hash = '#/cotizador/viguetas';
-    notificar('Medidas copiadas con los precios vigentes', 'info');
-  });
+    notificar(modificar ? 'Precios actualizados al catálogo vigente' : 'Medidas copiadas con los precios vigentes', 'info');
+  };
+  zona.querySelector('#det-recotizar')?.addEventListener('click', () => copiar(false));
+  zona.querySelector('#det-modificar')?.addEventListener('click', () => copiar(true));
 }

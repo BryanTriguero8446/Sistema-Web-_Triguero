@@ -47,14 +47,16 @@ public final class CotizacionDtos {
     }
 
     public record CotizacionDetalle(
-        Integer id, String nroCotizacion, String tipo, LocalDateTime fecha, LocalDate fechaValidez, String estado,
-        BigDecimal total, ClienteResumen cliente, String vendedor, List<LineaDetalle> lineas,
+        Integer id, String nroCotizacion, String tipo, LocalDateTime fecha, LocalDate fechaValidez,
+        LocalDateTime validaHasta, String estado, BigDecimal total, ClienteResumen cliente, String vendedor,
+        List<LineaDetalle> lineas,
         BigDecimal subtotalProductos, BigDecimal costoTransporte, List<TramoResultado> transporte) {
     }
 
     public record CotizacionFila(
-        Integer id, String nroCotizacion, String tipo, LocalDateTime fecha, LocalDate fechaValidez, String estado,
-        BigDecimal total, String cliente, String vendedor, int items) {
+        Integer id, String nroCotizacion, String tipo, LocalDateTime fecha, LocalDate fechaValidez,
+        LocalDateTime validaHasta, String estado, BigDecimal total, String cliente, String vendedor, int items,
+        Integer idPedido) {
     }
 
     public record Pagina<T>(List<T> contenido, long total, int pagina, int tamanio) {

@@ -17,6 +17,9 @@ const P = {
   mas: '<path d="M12 5v14M5 12h14"/>',
   dolar: '<path d="M12 3v18M16.5 7.5c-.6-1.5-2.3-2.5-4.5-2.5-2.6 0-4.5 1.4-4.5 3.3 0 4.4 9 2.6 9 7.2 0 2-2 3.5-4.5 3.5-2.4 0-4.2-1.1-4.8-2.8"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  usuarios: '<circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c.6-3.2 3.1-5 6-5s5.4 1.8 6 5"/><path d="M16 5.2a3 3 0 0 1 0 5.6M18.2 14.8c1.5.7 2.5 2.3 2.8 4.7"/>',
+  editar: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
+  pedido: '<path d="M6 3.5h9l3 3V20.5H6z"/><path d="M9 10h6M9 13.5h6M9 17h3"/>',
 };
 
 export function icono(nombre, clase = 'ico') {

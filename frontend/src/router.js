@@ -9,15 +9,23 @@ import { vistaPanel } from './views/panel.js';
 import { vistaPendiente } from './views/pendiente.js';
 import { vistaCotizador } from './views/cotizador.js';
 import { vistaViguetas } from './views/viguetas.js';
+import { vistaPedidos } from './views/pedidos.js';
+import { vistaUsuarios } from './views/usuarios.js';
+import { vistaPrecios } from './views/precios.js';
 
+// Roles (RBAC):
+//  ADMINISTRADOR  acceso total, precios, usuarios y reportes gerenciales.
+//  ASESOR         monitoreo, cartera, pagos, cobros/adelantos y validación de pedidos.
+//  VENDEDOR       solo cotizaciones y solicitudes de pedido (sin ventas ni cobros).
+//  ALMACEN        compras, despachos y Kardex.
 const A = 'ADMINISTRADOR';
+const S = 'ASESOR';
 const V = 'VENDEDOR';
 const AL = 'ALMACEN';
-const TODOS = [A, V, AL];
+const TODOS = [A, S, V, AL];
 
-const ROL_TEXTO = { ADMINISTRADOR: 'Administrador', VENDEDOR: 'Vendedor', ALMACEN: 'Almacén' };
+export const ROL_TEXTO = { ADMINISTRADOR: 'Administrador', ASESOR: 'Asesor comercial', VENDEDOR: 'Vendedor', ALMACEN: 'Almacén' };
 
-// Módulos y roles según la Tabla 46.
 export const GRUPOS = [
   {
     titulo: null,
@@ -26,9 +34,10 @@ export const GRUPOS = [
   {
     titulo: 'Comercial',
     modulos: [
-      { ruta: '/cotizador', titulo: 'Cotizador', icono: 'cotizador', roles: [A, V], vista: vistaCotizador },
-      { ruta: '/ventas', titulo: 'Punto de venta', icono: 'ventas', roles: [A, V] },
-      { ruta: '/cuentas-cobrar', titulo: 'Cuentas por cobrar', icono: 'cobrar', roles: [A, V] },
+      { ruta: '/cotizador', titulo: 'Cotizador', icono: 'cotizador', roles: [A, S, V], vista: vistaCotizador },
+      { ruta: '/pedidos', titulo: 'Pedidos y cobros', tituloPor: { VENDEDOR: 'Mis pedidos' }, icono: 'cobrar', roles: [A, S, V], vista: vistaPedidos },
+      { ruta: '/ventas', titulo: 'Punto de venta', icono: 'ventas', roles: [A, S] },
+      { ruta: '/cuentas-cobrar', titulo: 'Cuentas por cobrar', icono: 'cobrar', roles: [A, S] },
     ],
   },
   {
@@ -43,21 +52,25 @@ export const GRUPOS = [
     titulo: 'Costos',
     modulos: [
       { ruta: '/tipo-cambio', titulo: 'Tipo de cambio', icono: 'cambio', roles: [A] },
-      { ruta: '/precios', titulo: 'Costos y precios', icono: 'precios', roles: [A] },
+      { ruta: '/precios', titulo: 'Costos y precios', icono: 'precios', roles: [A], vista: vistaPrecios },
     ],
   },
   {
     titulo: 'Análisis',
     modulos: [
-      { ruta: '/proyecciones', titulo: 'Proyecciones', icono: 'proyecciones', roles: [A] },
-      { ruta: '/reportes', titulo: 'Reportes', icono: 'reportes', roles: [A] },
+      { ruta: '/proyecciones', titulo: 'Proyecciones', icono: 'proyecciones', roles: [A, S] },
+      { ruta: '/reportes', titulo: 'Reportes', icono: 'reportes', roles: [A, S] },
     ],
+  },
+  {
+    titulo: 'Administración',
+    modulos: [{ ruta: '/usuarios', titulo: 'Usuarios y roles', icono: 'usuarios', roles: [A], vista: vistaUsuarios }],
   },
 ];
 
 // Vistas dedicadas dentro de un módulo (no aparecen en el menú).
 const SUBRUTAS = [
-  { ruta: '/cotizador/viguetas', padre: '/cotizador', titulo: 'Cotizador · Viguetas', roles: [A, V], vista: vistaViguetas },
+  { ruta: '/cotizador/viguetas', padre: '/cotizador', titulo: 'Cotizador · Viguetas', roles: [A, S, V], vista: vistaViguetas },
 ];
 
 const permitidos = (rol) =>
@@ -94,7 +107,7 @@ function layout(contenedor, actual, usuario) {
                   (m) => `
                 <a href="#${m.ruta}" class="nav__item${m.ruta === (actual.padre || actual.ruta) ? ' es-activo' : ''}"
                    ${m.ruta === (actual.padre || actual.ruta) ? 'aria-current="page"' : ''}>
-                  ${icono(m.icono)}<span>${m.titulo}</span>
+                  ${icono(m.icono)}<span>${m.tituloPor?.[usuario.rol] || m.titulo}</span>
                 </a>`,
                 )
                 .join('')}

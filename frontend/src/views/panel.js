@@ -100,6 +100,24 @@ function pintar(area, d, demo, usuario) {
       </div>`;
   }
 
+  // El vendedor no accede al historial de ventas: ve solo sus cotizaciones y pedidos.
+  if (!d.ventasHoy && d.comercial) {
+    const c = d.comercial;
+    area.querySelector('#panel-cuerpo').innerHTML = `
+      <div class="kpis">
+        ${kpi({ etiqueta: 'Mis cotizaciones de hoy', valor: cantidad(c.cotizacionesHoy), contar: c.cotizacionesHoy, formato: 'n', nota: `<span class="kpi__nota">Monto cotizado <strong>${bs(c.montoCotizadoHoy)}</strong></span>`, i: 0 })}
+        ${kpi({ etiqueta: 'Cotizaciones pendientes', valor: cantidad(c.cotizacionesPendientes), contar: c.cotizacionesPendientes, formato: 'n', nota: '<a class="kpi__nota kpi__enlace kpi__enlace--neutro" href="#/cotizador">Vigentes por 24 horas</a>', i: 1 })}
+        ${kpi({ etiqueta: 'Mis pedidos por validar', valor: cantidad(c.pedidosPorValidar), contar: c.pedidosPorValidar, formato: 'n', nota: '<a class="kpi__nota kpi__enlace kpi__enlace--neutro" href="#/pedidos">Ver mis pedidos</a>', i: 2 })}
+        ${kpiStock(d)}
+      </div>
+      <div class="rejilla rejilla--una">
+        ${tarjetaAlertas(d)}
+      </div>
+      ${tarjetaDemanda(d)}`;
+    area.querySelectorAll('[data-contar]').forEach(contar);
+    return;
+  }
+
   const verMargen = usuario?.rol === 'ADMINISTRADOR';
   area.querySelector('#panel-cuerpo').innerHTML = `
     <div class="kpis">

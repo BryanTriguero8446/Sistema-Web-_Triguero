@@ -8,8 +8,9 @@ SET search_path TO triguero, public;
 CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA public;
 
 INSERT INTO rol (nombre, descripcion) VALUES
-    ('ADMINISTRADOR', 'Acceso total: precios, tipo de cambio, ajustes, compras, reportes y proyecciones'),
-    ('VENDEDOR',      'Clientes, cotizaciones, ventas, cobros y consulta de stock'),
+    ('ADMINISTRADOR', 'Acceso total: configuracion, precios, usuarios y reportes gerenciales'),
+    ('ASESOR',        'Asesor comercial: monitoreo, cartera, pagos, cobros, adelantos y validacion de pedidos'),
+    ('VENDEDOR',      'Solo cotizaciones y solicitudes de pedido; sin historial de ventas ni cobros'),
     ('ALMACEN',       'Recepcion de compras, despachos, ajustes de inventario y Kardex');
 
 INSERT INTO categoria (nombre, descripcion) VALUES

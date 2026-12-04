@@ -79,7 +79,7 @@ public class ViguetaPdfService {
         datos.addCell(par("Cliente", c.cliente() == null ? "—" : c.cliente().nombre()));
         datos.addCell(par("Fecha de emisión", c.fecha().format(FECHA_HORA)));
         datos.addCell(par("Celular", c.cliente() == null || c.cliente().telefono() == null ? "—" : c.cliente().telefono()));
-        datos.addCell(par("Válida hasta", c.fechaValidez().format(FECHA)));
+        datos.addCell(par("Válida hasta", c.validaHasta().format(FECHA_HORA)));
         datos.addCell(par("Fabricante", c.empresaVigueta() != null ? c.empresaVigueta()
             : (c.empresaPlastoformo() == null ? "—" : c.empresaPlastoformo())));
         datos.addCell(par("Atendido por", c.vendedor()));
@@ -92,15 +92,26 @@ public class ViguetaPdfService {
 
         if (!vig.isEmpty()) {
             doc.add(titulo("Viguetas"));
-            PdfPTable tb = tabla(new float[] {0.8f, 0.9f, 1.1f, 1f, 1.2f, 1.3f},
-                "CANTIDAD", "MEDIDA", "SERIE", "METROS", "PRECIO / m", "SUBTOTAL");
+            // Sin metros lineales ni precio por metro: total consolidado por linea y
+            // cantidad total de aceros (cantidad de viguetas x aceros de la serie).
+            PdfPTable tb = tabla(new float[] {0.9f, 0.9f, 1.1f, 1.1f, 1.4f},
+                "CANTIDAD", "MEDIDA", "SERIE", "ACEROS", "TOTAL");
+            BigDecimal totalVig = BigDecimal.ZERO;
             for (ItemResultado i : vig) {
                 tb.addCell(fila(numero(i.cantidad(), "#,##0.##"), Element.ALIGN_RIGHT, F_NORMAL));
                 tb.addCell(fila(numero(i.medida(), "#,##0.00") + " m", Element.ALIGN_RIGHT, F_NORMAL));
                 tb.addCell(fila(i.serie(), Element.ALIGN_LEFT, F_NEGRITA));
-                tb.addCell(fila(numero(i.metrosLineales(), "#,##0.00") + " ml", Element.ALIGN_RIGHT, F_NORMAL));
-                tb.addCell(fila(bs(i.precioUnitarioFinal()), Element.ALIGN_RIGHT, F_NORMAL));
+                tb.addCell(fila(i.aceros() == null ? "—"
+                    : numero(i.cantidad().multiply(BigDecimal.valueOf(i.aceros())), "#,##0.##"),
+                    Element.ALIGN_RIGHT, F_NORMAL));
                 tb.addCell(fila(bs(i.subtotalFinal()), Element.ALIGN_RIGHT, F_NORMAL));
+                totalVig = totalVig.add(i.subtotalFinal());
+            }
+            if (vig.size() > 1) {
+                PdfPCell et = fila("Total viguetas", Element.ALIGN_RIGHT, F_NEGRITA);
+                et.setColspan(4);
+                tb.addCell(et);
+                tb.addCell(fila(bs(totalVig), Element.ALIGN_RIGHT, F_NEGRITA));
             }
             doc.add(tb);
         }
@@ -128,8 +139,8 @@ public class ViguetaPdfService {
         if (c.calculo().totalGastos().signum() > 0) {
             cond.add(new Chunk("• Los precios incluyen transporte y servicios de entrega.\n", F_SUAVE));
         }
-        cond.add(new Chunk("• Precios en bolivianos, válidos hasta el " + c.fechaValidez().format(FECHA)
-            + " debido a la variación del tipo de cambio.\n", F_SUAVE));
+        cond.add(new Chunk("• Precios en bolivianos, válidos por 24 horas (hasta el "
+            + c.validaHasta().format(FECHA_HORA) + ") debido a la variación del tipo de cambio.\n", F_SUAVE));
         cond.add(new Chunk("• Para programar la producción se requiere un adelanto.", F_SUAVE));
         if (c.observacion() != null) {
             cond.add(new Chunk("\n\nObservaciones: ", F_NEGRITA));
@@ -159,8 +170,7 @@ public class ViguetaPdfService {
             h.setBorder(Rectangle.BOTTOM);
             h.setBorderColor(LINEA);
             h.setPadding(6);
-            h.setHorizontalAlignment(i == 2 && titulos.length == 6 && "SERIE".equals(titulos[2])
-                ? Element.ALIGN_LEFT : Element.ALIGN_RIGHT);
+            h.setHorizontalAlignment("SERIE".equals(titulos[i]) ? Element.ALIGN_LEFT : Element.ALIGN_RIGHT);
             tb.addCell(h);
         }
         return tb;

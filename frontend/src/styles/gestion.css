@@ -1,0 +1,77 @@
+/* =========================================================================
+   Pedidos y cobros, usuarios, costos y precios, avisos de cotización
+   ========================================================================= */
+.bloque { display: block; }
+.rejilla--una { grid-template-columns: 1fr; }
+.kpi__enlace--neutro { color: var(--acento); }
+
+.aviso--modificar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.aviso--modificar > span { display: inline-flex; align-items: center; gap: .45rem; flex-wrap: wrap; }
+.resumen__vigencia { display: flex; align-items: center; gap: .4rem; margin: 0; padding: .55rem .7rem; border-radius: var(--radio-sm); background: var(--superficie-2); color: var(--suave); font-size: .8rem; }
+.nota-tarifa { font-size: .8rem; margin-top: .5rem; }
+.segmentado--bloque button:disabled { opacity: .4; cursor: not-allowed; }
+
+/* estados de pedido y de cobro */
+.estado--ped-solicitado { background: var(--alerta-suave); color: var(--alerta); }
+.estado--ped-validado { background: #e3ebf5; color: #2f5b8a; }
+.estado--ped-anulado { background: #eceae6; color: var(--suave); }
+.estado--pago-pendiente { background: var(--peligro-suave); color: var(--peligro); }
+.estado--pago-parcial { background: var(--alerta-suave); color: var(--alerta); }
+.estado--pago-pagado { background: var(--ok-suave); color: var(--ok); }
+.saldo-pendiente { color: var(--peligro); font-weight: 600; }
+
+/* resumen de saldo en el detalle */
+.saldo { display: flex; flex-direction: column; gap: .45rem; padding: 1rem; border: 1px solid var(--linea); border-radius: 12px; background: var(--superficie-2); }
+.saldo__fila { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; font-size: .9rem; color: var(--suave); }
+.saldo__fila strong { color: var(--tinta); font-variant-numeric: tabular-nums; }
+.saldo__fila--sub { font-size: .82rem; }
+.saldo__fila--grande { padding-top: .5rem; border-top: 1px solid var(--linea); color: var(--tinta); font-weight: 600; }
+.saldo__fila--grande strong { font-size: 1.35rem; font-weight: 800; }
+.medidor--pago { height: 8px; }
+.medidor--pago span { background: var(--ok); }
+
+/* formulario de cobro */
+.form-pago { display: flex; flex-direction: column; gap: .8rem; padding: 1rem; border: 1.5px solid var(--linea-2); border-radius: 12px; }
+.form-pago h3 { margin: 0; font-size: .98rem; font-weight: 700; color: var(--tinta); }
+.seg-medida--bloque { display: flex; }
+.seg-medida--bloque button { flex: 1; }
+.rejilla-pago { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; }
+.rejilla-pago__ancho { grid-column: 1 / -1; }
+.rejilla-pago .campo-num input, .rejilla-pago select, .rejilla-pago input { width: 100%; }
+.atajos { display: flex; flex-wrap: wrap; gap: .4rem; }
+.nuevo-saldo { margin: 0; font-size: .86rem; color: var(--suave); min-height: 1.2em; }
+.nuevo-saldo strong { color: var(--tinta); }
+
+.lista-pagos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.lista-pagos li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .65rem 0; border-bottom: 1px solid var(--linea); font-size: .88rem; }
+.lista-pagos li:last-child { border-bottom: 0; }
+.lista-pagos strong { color: var(--tinta); font-weight: 600; }
+.lista-pagos__monto { font-weight: 700; color: var(--ok); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pie-nota { margin: 0 auto 0 0; font-size: .82rem; }
+
+/* usuarios */
+.roles-guia { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; margin-bottom: 1rem; }
+.rol-tarjeta { padding: .8rem .9rem; border: 1px solid var(--linea); border-radius: 12px; background: var(--superficie); }
+.rol-tarjeta p { margin: .45rem 0 0; font-size: .8rem; color: var(--suave); line-height: 1.4; }
+.etiqueta--rol-administrador { background: var(--tinta); color: #fff; border-color: var(--tinta); }
+.etiqueta--rol-asesor { background: #e3ebf5; color: #2f5b8a; border-color: #c9d8ea; }
+.etiqueta--rol-vendedor { background: var(--acento-suave); color: var(--acento); border-color: #efd3c1; }
+.etiqueta--rol-almacen { background: var(--ok-suave); color: var(--ok); border-color: #c7e2d0; }
+.fila-inactiva > * { opacity: .55; }
+.casilla { flex-direction: row; align-items: center; gap: .5rem; font-weight: 500; }
+.casilla input { width: 18px; height: 18px; }
+
+/* costos y precios */
+.dif-sube { color: var(--peligro); font-weight: 600; }
+.dif-baja { color: var(--ok); font-weight: 600; }
+.tarifa-nueva { display: flex; flex-wrap: wrap; gap: .6rem; margin-bottom: 1rem; }
+.tarifa-nueva > input { flex: 1 1 220px; }
+.tarifa-nueva .campo-num input { width: 130px; }
+.in-texto { width: 100%; min-width: 140px; padding: .4rem .55rem; font-size: .88rem; }
+
+@media (max-width: 1000px) {
+  .roles-guia { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .roles-guia, .rejilla-pago { grid-template-columns: 1fr; }
+}

@@ -13,7 +13,13 @@ public record PanelResumen(
     TipoCambioVigente tipoCambio,
     List<VentaDiaria> ventasUltimos7Dias,
     List<AlertaStock> alertasStock,
-    List<DemandaProyectada> demandaProyectada) {
+    List<DemandaProyectada> demandaProyectada,
+    Comercial comercial) {
+
+    /** Cotizaciones y pedidos: del propio vendedor o de toda la empresa (admin/asesor). */
+    public record Comercial(int cotizacionesHoy, BigDecimal montoCotizadoHoy, int cotizacionesPendientes,
+                            int pedidosPorValidar, BigDecimal saldoPedidos) {
+    }
 
     public record VentasDia(int cantidad, BigDecimal total, BigDecimal utilidad) {
     }

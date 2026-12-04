@@ -28,7 +28,7 @@ import jakarta.validation.Valid;
 /** Cotizacion de viguetas y catalogo de precios de prefabricados. */
 @RestController
 @RequestMapping("/api/v1")
-@PreAuthorize("hasAnyRole('ADMINISTRADOR','VENDEDOR')")
+@PreAuthorize("hasAnyRole('ADMINISTRADOR','ASESOR','VENDEDOR')")
 public class ViguetaController {
 
     private final ViguetaService servicio;
@@ -39,7 +39,7 @@ public class ViguetaController {
 
     @GetMapping("/viguetas/catalogo")
     public List<EmpresaDto> catalogo() {
-        return servicio.catalogo();
+        return servicio.catalogo(UsuarioActual.obtener());
     }
 
     /** Edicion de precios: solo el administrador (RN-07). */
@@ -72,6 +72,12 @@ public class ViguetaController {
     @PostMapping("/cotizaciones/viguetas")
     public ResponseEntity<ViguetaDetalle> crear(@Valid @RequestBody ViguetaSolicitud s) {
         return ResponseEntity.status(HttpStatus.CREATED).body(servicio.crear(s, UsuarioActual.obtener()));
+    }
+
+    /** Modifica una cotizacion de viguetas pendiente o vencida con los precios actuales. */
+    @PutMapping("/cotizaciones/viguetas/{id}")
+    public ViguetaDetalle modificar(@PathVariable Integer id, @Valid @RequestBody ViguetaSolicitud s) {
+        return servicio.modificar(id, s, UsuarioActual.obtener());
     }
 
     @GetMapping("/cotizaciones/viguetas/{id}")

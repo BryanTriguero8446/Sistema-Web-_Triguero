@@ -20,6 +20,6 @@ public class PanelController {
     /** Indicadores del dia, alertas de stock, tipo de cambio vigente y demanda proyectada. */
     @GetMapping("/resumen")
     public PanelResumen resumen() {
-        return panel.resumen();
+        return panel.resumen(bo.com.triguero.sistema.security.UsuarioActual.obtener());
     }
 }

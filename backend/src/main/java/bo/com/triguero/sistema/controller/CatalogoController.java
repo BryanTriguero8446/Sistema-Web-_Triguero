@@ -76,7 +76,7 @@ public class CatalogoController {
     }
 
     @GetMapping("/clientes")
-    @PreAuthorize("hasAnyRole('ADMINISTRADOR','VENDEDOR')")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR','ASESOR','VENDEDOR')")
     public List<ClienteResumen> buscarClientes(@RequestParam(defaultValue = "") String q,
                                                @RequestParam(defaultValue = "15") int limite) {
         String[] p = patrones(q);
@@ -84,7 +84,7 @@ public class CatalogoController {
     }
 
     @PostMapping("/clientes")
-    @PreAuthorize("hasAnyRole('ADMINISTRADOR','VENDEDOR')")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR','ASESOR','VENDEDOR')")
     @Transactional
     public ResponseEntity<ClienteResumen> registrarCliente(@Valid @RequestBody ClienteNuevo n) {
         Cliente c = new Cliente();

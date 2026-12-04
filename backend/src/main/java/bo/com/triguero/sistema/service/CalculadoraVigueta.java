@@ -37,7 +37,8 @@ public final class CalculadoraVigueta {
 
     /** Item ya resuelto: precioBase es el precio por metro (vigueta) o por m3 (bloques). */
     public record Entrada(String tipo, String serie, BigDecimal cantidad, BigDecimal medida, BigDecimal alto,
-                          BigDecimal ancho, BigDecimal largo, BigDecimal precioBase, BigDecimal descuento) {
+                          BigDecimal ancho, BigDecimal largo, BigDecimal precioBase, BigDecimal descuento,
+                          Short aceros) {
     }
 
     public record Item(Entrada entrada, BigDecimal metros, BigDecimal precioUnitario, BigDecimal subtotalLista,

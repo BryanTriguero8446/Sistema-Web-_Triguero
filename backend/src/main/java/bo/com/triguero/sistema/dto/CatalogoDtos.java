@@ -17,12 +17,15 @@ public final class CatalogoDtos {
     public record ProductoResumen(
         Integer id, String codigo, String nombre, String marca, String categoria,
         String unidad, String unidadNombre, BigDecimal precioVenta, BigDecimal stockActual,
-        BigDecimal rendimiento, String tipoMedida) {
+        BigDecimal rendimiento, String tipoMedida,
+        /** Precio segun el costo promedio ponderado (RN-06): se usa al modificar una cotizacion. */
+        BigDecimal precioActualizado) {
 
         public static ProductoResumen de(Producto p) {
             return new ProductoResumen(p.getId(), p.getCodigo(), p.getNombre(), p.getMarca(),
                 p.getCategoria().getNombre(), p.getUnidad().getAbreviatura(), p.getUnidad().getNombre(),
-                p.getPrecioVenta(), p.getStockActual(), p.getRendimiento(), p.getTipoMedida());
+                p.getPrecioVenta(), p.getStockActual(), p.getRendimiento(), p.getTipoMedida(),
+                bo.com.triguero.sistema.service.PrecioService.precioActual(p));
         }
     }
 

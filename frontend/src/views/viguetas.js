@@ -35,6 +35,10 @@ const dias = (n) => {
 };
 const dec = (v, max = 2) => new Intl.NumberFormat('es-BO', { maximumFractionDigits: max }).format(Number(v) || 0);
 const pct = (v) => `${dec(Number(v) * 100, 2)} %`;
+const fechaHoraCorta = (iso) =>
+  new Intl.DateTimeFormat('es-BO', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+    .format(new Date(iso))
+    .replace('.', '');
 const texto = (v) => (v === null || v === undefined || Number.isNaN(v) ? '' : String(v).replace('.', ','));
 
 /* ---------------- estado ---------------- */
@@ -46,6 +50,8 @@ function estadoInicial() {
   return {
     cliente: null,
     validez: dias(DIAS_VALIDEZ),
+    /** { id, nro } cuando se modifica una cotización existente. */
+    modificando: null,
     idEmpresaVigueta: null,
     idEmpresaPlastoformo: null,
     viguetas: [filaVigueta()],
@@ -123,7 +129,16 @@ function pintar(area) {
       .map((e) => `<option value="${e.id}" ${Number(sel) === e.id ? 'selected' : ''}>${escapar(e.nombre)}</option>`)
       .join('');
 
+  const recargo = Number(empresa(vs.idEmpresaVigueta)?.recargo || 0);
   cuerpo.innerHTML = `
+    ${
+      vs.modificando
+        ? `<div class="aviso aviso--modificar aparece" role="status">
+            <span>${icono('editar', 'ico ico--sm')} Modificando <strong>${escapar(vs.modificando.nro)}</strong> con los precios actuales del catálogo. Se emitirá de nuevo por 24 horas.</span>
+            <button type="button" class="boton boton--sec boton--sm" id="vig-cancelar-mod">Cancelar</button>
+          </div>`
+        : ''
+    }
     <div class="cotizador">
       <div class="cotizador__principal">
         <section class="tarjeta aparece" style="--i:1">
@@ -134,7 +149,7 @@ function pintar(area) {
         <section class="tarjeta aparece" style="--i:2">
           <header class="tarjeta__cab">
             <div>
-              <h2 class="tarjeta__titulo"><span class="paso">2</span>Viguetas</h2>
+              <h2 class="tarjeta__titulo"><span class="paso">2</span>Viguetas ${recargo > 0 ? `<span class="etiqueta etiqueta--fijo" title="Los vendedores operan con ${dec(recargo * 100)} % sobre el precio regular">Precio vendedor +${dec(recargo * 100)} %</span>` : ''}</h2>
               <p class="tarjeta__sub">Metros lineales = cantidad × medida. Precio por metro según la serie.</p>
             </div>
             <label class="campo-inline">Empresa
@@ -210,15 +225,13 @@ function pintar(area) {
         <section class="tarjeta resumen aparece" style="--i:2" aria-labelledby="vig-res-titulo">
           <h2 class="tarjeta__titulo" id="vig-res-titulo">Resumen</h2>
           <dl class="resumen__datos" id="vig-res"></dl>
-          <label class="resumen__validez">Válida hasta
-            <input type="date" id="vig-validez" value="${vs.validez}" min="${dias(0)}" max="${dias(DIAS_VALIDEZ_MAX)}" />
-          </label>
+          <p class="resumen__vigencia">${icono('alerta', 'ico ico--xs')} Vigencia de 24 horas desde que se guarda.</p>
           <div class="resumen__total">
             <span>Precio final</span>
             <strong id="vig-total">${bs(0)}</strong>
           </div>
           <div id="vig-interno"></div>
-          <button type="button" class="boton boton--bloque" id="vig-guardar" disabled>Guardar cotización</button>
+          <button type="button" class="boton boton--bloque" id="vig-guardar" disabled>${vs.modificando ? 'Guardar cambios' : 'Guardar cotización'}</button>
           <p class="resumen__nota" id="vig-nota">Agregue al menos un ítem.</p>
         </section>
       </aside>
@@ -275,7 +288,12 @@ function pintar(area) {
   cuerpo.querySelector('#obs').addEventListener('input', (e) => {
     vs.observacion = e.target.value;
   });
-  cuerpo.querySelector('#vig-validez').addEventListener('change', (e) => {
+  cuerpo.querySelector('#vig-cancelar-mod')?.addEventListener('click', () => {
+    vs = estadoInicial();
+    navegacion.vista = 'historial';
+    window.location.hash = '#/cotizador';
+  });
+  cuerpo.querySelector('#vig-validez')?.addEventListener('change', (e) => {
     vs.validez = e.target.value;
     actualizarResumen(cuerpo);
   });
@@ -405,7 +423,6 @@ function solicitud() {
 
   const s = {
     idCliente: vs.cliente?.id ?? null,
-    fechaValidez: vs.validez,
     idEmpresaVigueta: viguetas.length ? vs.idEmpresaVigueta : null,
     idEmpresaPlastoformo: plastoformos.length || casetones.length ? vs.idEmpresaPlastoformo : null,
     viguetas,
@@ -542,8 +559,7 @@ function actualizarResumen(cuerpo) {
 
   const error =
     vs.error ||
-    (!c ? 'Agregue al menos un ítem completo.' : null) ||
-    (!vs.validez || vs.validez < dias(0) || vs.validez > dias(DIAS_VALIDEZ_MAX) ? `La validez debe estar entre hoy y ${DIAS_VALIDEZ_MAX} días.` : null);
+    (!c ? 'Agregue al menos un ítem completo.' : null);
   cuerpo.querySelector('#vig-guardar').disabled = !!error;
   const nota = cuerpo.querySelector('#vig-nota');
   nota.textContent = error || 'Listo para guardar.';
@@ -561,8 +577,13 @@ function pintarTramosVig(area, cuerpo) {
   });
 }
 
-function abrirTransporteVig(area, cuerpo) {
+let tarifasCache = null;
+
+async function abrirTransporteVig(area, cuerpo) {
+  if (!tarifasCache) tarifasCache = await api.get('/tarifas-transporte').catch(() => []);
   abrirTransporte(area.querySelector('#vig-capa'), {
+    tarifas: tarifasCache,
+    esAdmin,
     volverA: cuerpo.querySelector('#btn-transporte'),
     alAgregar: (tramo) => {
       vs.transporte.push(tramo);
@@ -581,12 +602,17 @@ async function guardar(area, cuerpo) {
   btn.disabled = true;
   btn.textContent = 'Guardando…';
   try {
-    vs.guardada = await api.post('/cotizaciones/viguetas', s);
-    notificar(`Cotización ${vs.guardada.nroCotizacion} guardada`);
+    const modificada = !!vs.modificando;
+    vs.guardada = modificada
+      ? await api.put(`/cotizaciones/viguetas/${vs.modificando.id}`, s)
+      : await api.post('/cotizaciones/viguetas', s);
+    vs.guardada.fueModificada = modificada;
+    vs.modificando = null;
+    notificar(`Cotización ${vs.guardada.nroCotizacion} ${modificada ? 'actualizada' : 'guardada'}`);
     pintar(area);
   } catch (e) {
     notificar(e.message, 'error', 6000);
-    btn.textContent = 'Guardar cotización';
+    btn.textContent = vs.modificando ? 'Guardar cambios' : 'Guardar cotización';
     btn.disabled = false;
   }
 }
@@ -596,12 +622,13 @@ function pintarGuardada(area, cuerpo) {
   cuerpo.innerHTML = `
     <section class="tarjeta exito aparece">
       <div class="exito__icono" aria-hidden="true">✓</div>
-      <h2 class="exito__titulo">Cotización ${escapar(c.nroCotizacion)} guardada</h2>
-      <p class="exito__sub">${c.cliente ? escapar(c.cliente.nombre) : 'Sin cliente'} · ${c.calculo.items.length} ítems · válida hasta el ${fechaCorta(c.fechaValidez)}</p>
+      <h2 class="exito__titulo">Cotización ${escapar(c.nroCotizacion)} ${c.fueModificada ? 'actualizada' : 'guardada'}</h2>
+      <p class="exito__sub">${c.cliente ? escapar(c.cliente.nombre) : 'Sin cliente'} · ${c.calculo.items.length} ítems · válida hasta el ${fechaHoraCorta(c.validaHasta)}</p>
       <p class="exito__total">${bs(c.calculo.precioFinal)}</p>
       ${esAdmin ? `<p class="exito__sub">Ganancia estimada <strong>${bs(c.calculo.ganancia)}</strong> · Adelanto a fábrica ${bs(c.calculo.adelantoFabrica)}</p>` : ''}
       <div class="exito__acciones">
         <button type="button" class="boton" id="g-pdf">${icono('reportes', 'ico ico--sm')} Descargar PDF</button>
+        ${c.cliente ? `<button type="button" class="boton boton--sec" id="g-pedido">${icono('pedido', 'ico ico--sm')} Solicitar pedido</button>` : ''}
         <button type="button" class="boton boton--sec" id="g-otra">${icono('mas', 'ico ico--sm')} Nueva cotización de viguetas</button>
         <a class="boton boton--sec" href="#/cotizador" id="g-hist">Ver historial</a>
       </div>
@@ -611,6 +638,17 @@ function pintarGuardada(area, cuerpo) {
       await descargar(`/cotizaciones/${c.id}/pdf`, `${c.nroCotizacion}.pdf`);
     } catch (e) {
       notificar(e.message, 'error');
+    }
+  });
+  cuerpo.querySelector('#g-pedido')?.addEventListener('click', async () => {
+    try {
+      const p = await api.post('/pedidos', { idCotizacion: c.id });
+      notificar(`Pedido ${p.pedido.nroPedido} solicitado`);
+      vs = estadoInicial();
+      navegacion.pedidoAbrir = p.pedido.id;
+      window.location.hash = '#/pedidos';
+    } catch (e) {
+      notificar(e.message, 'error', 6000);
     }
   });
   cuerpo.querySelector('#g-otra').addEventListener('click', () => {

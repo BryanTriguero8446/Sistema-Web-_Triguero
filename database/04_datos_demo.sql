@@ -14,9 +14,15 @@ BEGIN;
 INSERT INTO usuario (id_rol, nombre_completo, username, password_hash)
 SELECT r.id_rol, x.nombre, x.username, crypt(x.clave, gen_salt('bf', 10))
   FROM (VALUES ('VENDEDOR', 'Vendedor de prueba', 'vendedor', 'Vendedor2026*'),
+               ('ASESOR',   'Asesor de prueba',   'asesor',   'Asesor2026*'),
                ('ALMACEN',  'Almacen de prueba',  'almacen',  'Almacen2026*')) AS x(rol, nombre, username, clave)
   JOIN rol r ON r.nombre = x.rol
 ON CONFLICT (username) DO NOTHING;
+
+-- Tarifas de transporte externo (valores de demostracion; minimo Bs 800).
+INSERT INTO tarifa_transporte (destino, monto) VALUES
+    ('Coroico', 1200), ('Caranavi', 1800), ('Chulumani', 1500), ('Viacha', 800)
+ON CONFLICT (destino) DO NOTHING;
 
 -- Tipo de cambio oficial (valores de demostracion).
 INSERT INTO tipo_cambio (id_usuario, fecha, tipo, valor_compra, valor_venta, fuente, observacion)

@@ -99,7 +99,7 @@ public class CotizacionPdfService {
         datos.addCell(par("Cliente", c.cliente() == null ? "Consulta de mostrador" : c.cliente().nombre()));
         datos.addCell(par("Fecha de emisión", c.fecha().format(FECHA_HORA)));
         datos.addCell(par("CI / NIT", c.cliente() == null || c.cliente().ciNit() == null ? "—" : c.cliente().ciNit()));
-        datos.addCell(par("Válida hasta", c.fechaValidez().format(FECHA)));
+        datos.addCell(par("Válida hasta", c.validaHasta().format(FECHA_HORA)));
         datos.addCell(par("Teléfono", c.cliente() == null || c.cliente().telefono() == null ? "—" : c.cliente().telefono()));
         datos.addCell(par("Atendido por", c.vendedor()));
         doc.add(datos);
@@ -175,8 +175,8 @@ public class CotizacionPdfService {
         Paragraph cond = new Paragraph();
         cond.setSpacingBefore(24);
         cond.add(new Chunk("Condiciones\n", F_NEGRITA));
-        cond.add(new Chunk("• Precios en bolivianos, válidos hasta el " + c.fechaValidez().format(FECHA)
-            + " debido a la variación del tipo de cambio. Vencido el plazo, los precios se recalculan.\n", F_SUAVE));
+        cond.add(new Chunk("• Precios en bolivianos, válidos por 24 horas (hasta el " + c.validaHasta().format(FECHA_HORA)
+            + ") debido a la variación del tipo de cambio. Vencido el plazo, los precios se actualizan.\n", F_SUAVE));
         cond.add(new Chunk("• Las cantidades calculadas por m² o metro lineal se redondean hacia arriba a la unidad de venta.\n", F_SUAVE));
         cond.add(new Chunk("• La disponibilidad de stock se confirma al momento de la venta.", F_SUAVE));
         doc.add(cond);

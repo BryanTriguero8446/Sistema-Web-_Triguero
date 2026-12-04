@@ -16,6 +16,9 @@ import bo.com.triguero.sistema.dto.PanelResumen.DemandaProyectada;
 import bo.com.triguero.sistema.dto.PanelResumen.TipoCambioVigente;
 import bo.com.triguero.sistema.dto.PanelResumen.VentaDiaria;
 import bo.com.triguero.sistema.dto.PanelResumen.VentasDia;
+import bo.com.triguero.sistema.dto.PanelResumen.Comercial;
+import bo.com.triguero.sistema.security.Roles;
+import bo.com.triguero.sistema.security.UsuarioAutenticado;
 
 @Service
 public class PanelService {
@@ -29,8 +32,13 @@ public class PanelService {
     }
 
     @Transactional(readOnly = true)
-    public PanelResumen resumen() {
+    public PanelResumen resumen(UsuarioAutenticado u) {
         LocalDate hoy = LocalDate.now(ZONA);
+        // El vendedor no accede al historial de ventas ni a la cartera de la empresa.
+        if (Roles.esVendedor(u)) {
+            return new PanelResumen(hoy, null, null, null, tipoCambioVigente(), List.of(), alertasStock(),
+                demandaProyectada(hoy), comercial(hoy, u.id()));
+        }
         return new PanelResumen(
             hoy,
             ventasDelDia(hoy),
@@ -39,7 +47,22 @@ public class PanelService {
             tipoCambioVigente(),
             ventasUltimos7Dias(hoy),
             alertasStock(),
-            demandaProyectada(hoy));
+            demandaProyectada(hoy),
+            comercial(hoy, null));
+    }
+
+    /** Resumen de cotizaciones y pedidos; idUsuario != null limita a los del vendedor. */
+    private Comercial comercial(LocalDate hoy, Integer idUsuario) {
+        // idUsuario es un entero del token (no texto del usuario): no hay riesgo de inyeccion.
+        String filtro = idUsuario == null ? "" : " AND id_usuario = " + idUsuario.intValue();
+        String sql = "SELECT (SELECT COUNT(*) FROM triguero.cotizacion WHERE fecha >= ? AND fecha < ?" + filtro + ")::int,"
+            + " (SELECT COALESCE(SUM(total), 0) FROM triguero.cotizacion WHERE fecha >= ? AND fecha < ?" + filtro + "),"
+            + " (SELECT COUNT(*) FROM triguero.cotizacion WHERE estado = 'PENDIENTE'" + filtro + ")::int,"
+            + " (SELECT COUNT(*) FROM triguero.pedido WHERE estado = 'SOLICITADO'" + filtro + ")::int,"
+            + " (SELECT COALESCE(SUM(saldo), 0) FROM triguero.pedido WHERE estado <> 'ANULADO'" + filtro + ")";
+        return jdbc.queryForObject(sql,
+            (rs, i) -> new Comercial(rs.getInt(1), rs.getBigDecimal(2), rs.getInt(3), rs.getInt(4), rs.getBigDecimal(5)),
+            Date.valueOf(hoy), Date.valueOf(hoy.plusDays(1)), Date.valueOf(hoy), Date.valueOf(hoy.plusDays(1)));
     }
 
     private VentasDia ventasDelDia(LocalDate dia) {
